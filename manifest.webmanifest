@@ -1,17 +1,35 @@
 {
+  "id": "/mindsprint/",
   "name": "MindSprint — Muscle tes méninges",
   "short_name": "MindSprint",
-  "description": "Muscle tes méninges en t’amusant ! 22 mini-jeux et un grand bilan en 6 catégories pour suivre tes progrès.",
+  "description": "Une séance de 5 minutes par jour : énigme, défi éclair et question de culture. 24 mini-jeux, records à battre, diagramme de la semaine et bilan en 7 catégories. Sans pub, sans compte, tout reste dans ton appareil.",
   "lang": "fr",
-  "start_url": "./",
+  "dir": "ltr",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#EAF5FF",
   "theme_color": "#1F6FE0",
+  "categories": ["games", "education"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "screenshots": [
+    { "src": "store/capture-1-aujourdhui.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Ta séance du jour en moins de 5 minutes" },
+    { "src": "store/capture-2-record.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Ton record à battre, avant et pendant la partie" },
+    { "src": "store/capture-3-semaine.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Ta semaine jour par jour, comparée à la précédente" },
+    { "src": "store/capture-4-bilan.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Ton bilan en 7 catégories, comparé à toi-même" }
+  ],
+  "shortcuts": [
+    { "name": "Défi éclair du jour", "short_name": "Défi éclair", "url": "./?go=eclair", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Faire un bilan", "short_name": "Bilan", "url": "./?go=bilan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mes progrès", "short_name": "Progrès", "url": "./?go=progress", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

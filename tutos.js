@@ -16,17 +16,6 @@ const miniShape = (s, k, extra = '') => `<span class="ex-shape ${extra}">${shape
 const L_SHAPE = [[0, 0], [0, 1], [0, 2], [1, 2]];
 
 const TUTOS = {
-  lanterne: {
-    but: 'Touche dès qu’elle s’allume',
-    rules: {
-      base: ['Attends : au début, la lanterne est éteinte.', 'Touche l’écran dès qu’elle brille en jaune.', 'Ne touche pas avant, sinon c’est « trop tôt ».'],
-      N: ['Ignore les clignotements rapides : ce sont des pièges.'], E: ['Ignore les clignotements rapides : ce sont des pièges.']
-    },
-    ex: l => exTile(lamp('off'), 'Pas encore', null) + exTile(lamp('on'), 'Maintenant !', true) + (l !== 'F' ? exTile(lamp('flick'), 'Piège', false) : ''),
-    legend: l => l === 'F' ? 'Tant qu’elle est éteinte, on attend. Dès qu’elle brille en jaune → touche !' : 'Un éclat très court, c’est un piège. Attends qu’elle reste bien allumée.',
-    oops: 'Attends qu’elle soit bien jaune, puis touche tout de suite.',
-    goal: 2
-  },
   bateaux: {
     but: 'Bateaux oui, requins non !',
     rules: {
@@ -98,11 +87,11 @@ const TUTOS = {
   collier: {
     but: 'Trouve le coquillage qui suit',
     rules: {
-      base: ['Compare les coquillages : qu’est-ce qui change à chaque fois ?', 'Touche celui qui continue la suite, à la place du ?.', 'Vérifie la forme, la couleur et les points.'],
+      base: ['Cherche le motif qui se répète : forme, couleur ou nombre de points.', 'Touche le coquillage qui continue le motif, à la place du ?.', 'Une erreur ? Mèche te donne un indice pour le collier suivant.'],
       N: ['Deux choses peuvent changer en même temps.'], E: ['Les trois peuvent changer en même temps.']
     },
-    ex: () => `<div class="ex-neck">${[1, 2, 3, 4].map(d => `<span class="ex-bead">${beadSVG({ shape: 0, color: 0, dots: d })}</span>`).join('')}<span class="ex-q">?</span></div><div class="ex-row">${['5', '4', '5o'].map((d, i) => `<span class="ex-bead big ${i === 0 ? 'good' : ''}">${beadSVG({ shape: 0, color: d === '5o' ? 1 : 0, dots: parseInt(d) })}</span>`).join('')}</div>`,
-    legend: () => 'Un point de plus à chaque fois : après 4 vient 5. La forme et la couleur ne bougent pas.',
+    ex: () => `<div class="ex-neck">${[0, 1, 0, 1].map(k => `<span class="ex-bead">${beadSVG({ shape: k ? 2 : 0, color: k ? 1 : 0, dots: 2 })}</span>`).join('')}<span class="ex-q">?</span></div><div class="ex-row">${[[0, 0, true], [2, 1, false], [0, 1, false]].map(([sh, co, ok]) => `<span class="ex-bead big ${ok ? 'good' : ''}">${beadSVG({ shape: sh, color: co, dots: 2 })}</span>`).join('')}</div>`,
+    legend: () => 'Le motif se répète : rond bleu, triangle orange, rond bleu, triangle orange… donc un rond bleu ensuite. Les points ne bougent pas.',
     oops: 'Regarde ce qui change d’un coquillage à l’autre : forme, couleur, points.',
     goal: 2
   },
@@ -142,7 +131,7 @@ const TUTOS = {
   cabines: {
     but: 'Range chaque animal à sa place',
     rules: {
-      base: ['Lis tous les indices avant de placer un animal.', 'Touche un animal, puis la cabine où il va.', 'Tout est rangé ? Vérifie, puis touche « Valider ».'],
+      base: ['Lis tous les indices avant de placer un animal.', 'Touche un animal, puis la cabine où il va.', 'Tout est rangé ? Vérifie, puis touche « Valider ».', 'Bloqué ? « 💡 Indice » place un animal (une fois par énigme).'],
       N: ['Attention aux indices qui disent où l’animal n’est PAS.'], E: ['Attention aux indices qui disent où l’animal n’est PAS.']
     },
     ex: () => `<div class="ex-clue">Le 🐱 chat est dans la cabine tout à gauche.</div><div class="ex-clue">Le 🐶 chien est quelque part à gauche du 🐰 lapin.</div><div class="ex-cabs"><span>🐱<em>1</em></span><span>🐶<em>2</em></span><span>🐰<em>3</em></span></div>`,
@@ -290,8 +279,21 @@ const TUTOS = {
     oops: 'Relis la question mot à mot : la réponse s’y trouve.',
     goal: 2
   }
-
 };
+/* Les 3 manches du quiz de la vigie (culture générale) partagent la même consigne */
+QUIZ_M.forEach(m => {
+  TUTOS[m.id] = {
+    but: 'Ce que tu as appris, ici et là',
+    rules: {
+      base: ['Lis la question, puis touche la bonne réponse parmi les 4.', 'Une explication suit chaque réponse : on apprend en jouant.', 'Ici, ce sont tes connaissances qui comptent, pas ta vitesse.'],
+      F: ['Questions faciles, pour les curieux de tous âges.'], E: ['Questions plus pointues : prends le temps de réfléchir.']
+    },
+    ex: () => `<div class="ex-op ex-q">Combien de pattes a une araignée ?</div><div class="ex-row"><span class="ex-word good">8</span><span class="ex-word">6</span><span class="ex-word">10</span><span class="ex-word">4</span></div>`,
+    legend: () => 'Les araignées ont 8 pattes (les insectes, 6). Tu ne savais pas ? Pas grave : l’explication te l’apprend.',
+    oops: 'Pas cette fois : lis l’explication, elle t’aidera la prochaine fois.',
+    goal: 2
+  };
+});
 
 function tutoRules(id, lvl) {
   const T = TUTOS[id], r = T.rules;

@@ -5,11 +5,16 @@
 |---|---|
 | `index.html` | La page de l'app |
 | `styles.css`, `design.css`, `theme.css` | Le design : base, éléments de jeu, puis thème clair « Archipel illustré » et sombre « Lagon phosphorescent » (`theme.css` a le dernier mot) |
-| `games.js` | Les 22 épreuves |
-| `questions.js` | La banque de questions du jeu « Les énigmes du phare » (mode d'emploi pour en ajouter en tête du fichier) |
+| `v7.css` | Le design des onglets, de la séance du jour, de la semaine et du check-up |
+| `games.js` | Les 24 jeux (dont les 3 manches du quiz de la vigie) |
+| `questions.js` + `logique2.js` | Les énigmes de logique (mode d'emploi pour en ajouter en tête de `questions.js`) |
+| `culture.js` | Les questions de culture générale (quiz de la vigie et « Le savais-tu ? ») ; le champ `src` (source) n'est jamais affiché |
 | `tutos.js` | Les consignes, exemples illustrés et essais guidés |
 | `scenes.js` | Les décors, la mascotte Mèche, étoiles, médailles et sons |
-| `app.js` | Les écrans : grand bilan (18 jeux, 6 catégories, tableau de bord), défi du jour, parcours thématique, partage du score, joker de série, duel contre Mèche, turbo, famille, entraînement, Mes progrès (bilans uniquement), sauvegarde, badges |
+| `app.js` | Le moteur de jeu et les bilans (express 7 jeux, complet 21 jeux, 7 catégories), duel, turbo, famille, parcours, sauvegarde, badges |
+| `suivi.js` | Les onglets (Aujourd'hui, Jeux, Progrès, Plus), la séance du jour, le record à battre et son fantôme, le diagramme de la semaine, les objectifs, le check-up, le rappel quotidien |
+| `privacy.html` | La politique de confidentialité (nom et e-mail à compléter) |
+| `store/` | Textes et captures pour les fiches des stores |
 | `fonts/` | Les polices Outfit et Nunito (licence OFL jointe) |
 | `sw.js` | Le service worker, qui fait marcher l'app sans connexion |
 | `manifest.webmanifest` + `icons/` | Ce qu'il faut pour l'installer sur l'écran d'accueil |

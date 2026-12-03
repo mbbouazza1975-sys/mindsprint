@@ -1,7 +1,8 @@
 /* MindSprint — service worker : fonctionne hors connexion */
-const CACHE = 'mindsprint-v11';
-const CORE = ['./', 'index.html', 'styles.css', 'games.js', 'app.js', 'design.css', 'theme.css', 'scenes.js', 'tutos.js', 'questions.js', 'fonts/outfit.woff2', 'fonts/nunito.woff2', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'mindsprint-v13';
+const CORE = ['./', 'index.html', 'styles.css', 'design.css', 'theme.css', 'v7.css', 'questions.js', 'logique2.js', 'culture.js', 'games.js', 'tutos.js', 'scenes.js', 'app.js', 'suivi.js',
+  'privacy.html', 'fonts/outfit.woff2', 'fonts/nunito.woff2', 'manifest.webmanifest',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });

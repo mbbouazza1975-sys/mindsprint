@@ -85,73 +85,6 @@ const bonnes = n => `${n} bonne${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}`;
    RAPIDITÉ
    ========================================================= */
 
-const G_LANTERNE = {
-  id: 'lanterne', axis: 'speed', short: 'Lanterne', skill: 'reflexe', name: 'La lanterne du quai', cat: 'speed', color: '#F4B400', fg: '#1E1B4B', icon: '🏮',
-  rule: l => l === 'F'
-    ? "La lanterne est éteinte. Touche l'écran dès qu'elle s'allume en jaune."
-    : "Touche l'écran dès que la lanterne s'allume en jaune. Si elle ne fait que vaciller, ne touche pas : c'est un leurre.",
-  info: () => '10 essais',
-  run(c) {
-    const P = c.L({
-      F: { n: 10, d: [1500, 3500], p: 0, fast: 300, slow: 1050 },
-      N: { n: 10, d: [1000, 4000], p: .2, fast: 200, slow: 1100 },
-      E: { n: 10, d: [800, 4500], p: .5, fast: 280, slow: 650 }
-    });
-    c.stage.innerHTML = `<div class="lant-pad" id="lp" role="button" tabindex="0" aria-label="Zone à toucher quand la lanterne s’allume">
-      <div class="lantern" id="lan"><div class="cap"></div><div class="glass"></div><div class="base"></div></div>
-      <div class="lant-msg" id="lm" aria-live="polite"></div></div>`;
-    const pad = $('#lp', c.stage), lan = $('#lan', c.stage), msg = $('#lm', c.stage);
-    let i = 0, state = 'pause', litAt = 0, flick = false, pen = 0, ids = [];
-    const scores = [], rts = [];
-    c.score(`0/${P.n}`); c.progress(0);
-    function round() {
-      if (i >= P.n) {
-        const avg = scores.reduce((a, b) => a + b, 0) / P.n;
-        const mean = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length / (c.rate || 1)) : null;
-        return c.done(avg - pen, mean ? `Réaction moyenne : ${mean} ms` + (pen ? ` · ${pen / 10 > 1 ? pen / 10 + ' leurres touchés' : '1 leurre touché'}` : '') : 'Aucune réaction valide');
-      }
-      state = 'wait'; flick = false; lan.className = 'lantern'; pad.classList.remove('lit'); c.ok(null);
-      msg.textContent = 'Attends la lumière…';
-      const d = c.rng.int(P.d[0], P.d[1]);
-      if (P.p && i >= 2 && c.rng.chance(P.p)) {
-        const ft = c.rng.int(400, Math.max(500, d - 500));
-        ids.push(c.later(() => {
-          if (state !== 'wait') return;
-          flick = true; lan.className = 'lantern flicker';
-          ids.push(c.later(() => { if (state === 'wait') lan.className = 'lantern'; }, 150));
-        }, ft));
-      }
-      ids.push(c.later(() => {
-        if (state !== 'wait') return;
-        state = 'lit'; lan.className = 'lantern lit'; pad.classList.add('lit'); msg.textContent = '';
-        litAt = c.now(); c.ok(pad);
-        ids.push(c.later(() => {
-          if (state !== 'lit') return;
-          state = 'pause'; scores.push(0); lan.className = 'lantern'; pad.classList.remove('lit');
-          msg.textContent = 'Trop tard !'; c.ok(null); c.bad(pad); next();
-        }, c.tm(2000)));
-      }, d));
-    }
-    function next() { i++; c.progress(i / P.n); c.score(`${i}/${P.n}`); c.later(round, 1100); }
-    pad.addEventListener('pointerdown', e => {
-      e.preventDefault(); if (c.over) return;
-      if (state === 'wait') {
-        ids.forEach(c.cancel); ids = []; state = 'pause'; scores.push(0);
-        if (flick) { pen += 10; msg.textContent = "C'était un leurre ! −10"; } else msg.textContent = 'Trop tôt !';
-        lan.className = 'lantern'; c.bad(pad); next();
-      } else if (state === 'lit') {
-        ids.forEach(c.cancel); ids = [];
-        const rt = c.now() - litAt; state = 'pause';
-        // temps de jeu ÷ max(1, rate) : temps réel pour les profils rapides, adouci pour les profils lents
-        const rtScore = rt / Math.max(1, c.rate || 1);
-        scores.push(100 * clamp01((P.slow - rtScore) / (P.slow - P.fast))); rts.push(rt);
-        msg.textContent = `${Math.round(rt / (c.rate || 1))} ms`; c.good(pad, false); next();
-      }
-    });
-    round();
-  }
-};
-
 const G_BATEAUX = {
   id: 'bateaux', short: 'Bateaux', skill: 'reflexe', name: 'Bateaux, pas requins', cat: 'speed', color: '#D93A1E', fg: '#fff', icon: '⛵',
   rule: () => "Un bateau ⛵ ou un requin 🦈 surgit de l'eau. Touche vite les bateaux, mais ne touche jamais les requins.",
@@ -166,7 +99,7 @@ const G_BATEAUX = {
       if (c.over) return;
       let isGo = c.rng.chance(P.go); if (run >= 4) isGo = false;
       run = isGo ? run + 1 : 0; isGo ? goN++ : nogoN++;
-      const me = { go: isGo, tapped: false }; cur = me;
+      const me = { go: isGo, tapped: false, t: c.now() }; cur = me;
       it.textContent = isGo ? '⛵' : '🦈';
       if (P.move) { it.style.left = (50 + c.rng.int(-25, 25)) + '%'; it.style.top = (50 + c.rng.int(-22, 22)) + '%'; }
       it.className = 'sea-item show';
@@ -178,11 +111,11 @@ const G_BATEAUX = {
     sea.addEventListener('pointerdown', e => {
       e.preventDefault(); if (c.over || !cur || cur.tapped) return;
       cur.tapped = true;
-      if (cur.go) { hits++; it.className = 'sea-item show hit'; c.good(null, false); c.score(hits); }
+      if (cur.go) { hits++; c.rt(c.now() - cur.t); it.className = 'sea-item show hit'; c.good(null, false); c.score(hits); }
       else { fa++; c.bad(sea); }
     });
     spawn();
-    c.timer(30, () => {
+    c.timer(c.secs(30), () => {
       const H = goN ? hits / goN : 0, FA = nogoN ? fa / nogoN : 0;
       c.done(100 * H * (1 - FA), `${hits}/${goN} bateaux touchés · ${plural(fa, 'requin')} touché${fa > 1 ? 's' : ''}`);
     });
@@ -200,7 +133,7 @@ const G_VENT = {
     c.stage.innerHTML = `<div class="hint-lr"><span>← gauche</span><span>droite →</span></div>
       <div class="halves"><button class="half" data-s="0" aria-label="Côté gauche"></button><button class="half" data-s="1" aria-label="Côté droit"></button></div>`;
     const halves = $$('.half', c.stage);
-    let ok = 0, ko = 0, ans = -1, ready = false, nt = 0;
+    let ok = 0, ko = 0, ans = -1, ready = false, nt = 0, t0 = 0;
     c.score(0);
     function trial() {
       const side = c.rng.int(0, 1);
@@ -211,23 +144,23 @@ const G_VENT = {
       ans = moon ? side : dirLR;
       halves.forEach(h => h.innerHTML = '');
       halves[side].innerHTML = arrowSVG(dirLR ? 1 : 3, '#00A6C8') + (moon ? '<span class="moon" aria-label="lune">🌙</span>' : '');
-      c.ok(halves[ans]); ready = true;
+      c.ok(halves[ans]); ready = true; t0 = c.now();
     }
     halves.forEach(h => h.addEventListener('pointerdown', e => {
       e.preventDefault(); if (c.over || !ready) return;
       ready = false;
-      if (+h.dataset.s === ans) { ok++; c.good(h, false); } else { ko++; c.bad(h); }
+      if (+h.dataset.s === ans) { ok++; c.rt(c.now() - t0); c.good(h, false); } else { ko++; c.bad(h); }
       c.score(ok);
       halves.forEach(x => x.innerHTML = '');
       c.later(trial, 250);
     }));
     trial();
-    c.timer(30, () => c.done(100 * clamp01((ok - ko) / P.target), `${bonnes(ok)} · ${plural(ko, 'erreur')} · précision ${ok + ko ? Math.round(100 * ok / (ok + ko)) : 0} %`));
+    c.timer(c.secs(30), () => c.done(100 * clamp01((ok - ko) / (P.target * c.kOf(30))), `${bonnes(ok)} · ${plural(ko, 'erreur')} · précision ${ok + ko ? Math.round(100 * ok / (ok + ko)) : 0} %`));
   }
 };
 
 const G_CONSTEL = {
-  id: 'constellation', short: 'Étoiles', skill: 'attention', name: 'Constellation', cat: 'speed', color: '#7A3FF2', fg: '#fff', icon: '⭐',
+  id: 'constellation', axis: 'speed', short: 'Étoiles', skill: 'attention', name: 'Constellation', cat: 'speed', color: '#7A3FF2', fg: '#fff', icon: '⭐',
   rule: l => l === 'F'
     ? "La carte du haut montre l'étoile à trouver. Repère-la dans le ciel et touche-la. Une nouvelle constellation arrive aussitôt."
     : "La carte du haut montre l'étoile à trouver. Attention : les autres ont la même forme ou la même couleur. Seule la bonne a les deux.",
@@ -238,7 +171,9 @@ const G_CONSTEL = {
     const sky = $('#sky', c.stage), tc = $('#tc', c.stage);
     let found = 0, err = 0;
     c.score(0);
+    let tg = 0;
     function gen() {
+      tg = c.now();
       const t = { s: c.rng.int(0, 3), k: c.rng.int(0, 3) };
       tc.innerHTML = `Trouve : <span style="width:40px;height:40px;display:inline-block">${shapeSVG(t.s, COLORS[t.k].h, 0, '')}</span> ${SHAPES[t.s]} ${COLORS[t.k].n}`;
       const W = sky.clientWidth, H = sky.clientHeight;
@@ -262,14 +197,14 @@ const G_CONSTEL = {
         if (it.target) c.ok(b);
         b.addEventListener('pointerdown', e => {
           e.preventDefault(); e.stopPropagation(); if (c.over) return;
-          if (it.target) { found++; c.score(found); c.good(b, false); gen(); }
+          if (it.target) { found++; c.rt(c.now() - tg); c.score(found); c.good(b, false); gen(); }
           else { err++; c.bad(b); }
         });
         sky.appendChild(b);
       });
     }
     requestAnimationFrame(gen);
-    c.timer(30, () => c.done(100 * clamp01((found - 0.5 * err) / P.target), `${plural(found, 'étoile')} trouvée${found > 1 ? 's' : ''} · ${plural(err, 'erreur')}`));
+    c.timer(c.secs(30), () => c.done(100 * clamp01((found - 0.5 * err) / (P.target * c.kOf(30))), `${plural(found, 'étoile')} trouvée${found > 1 ? 's' : ''} · ${plural(err, 'erreur')}`));
   }
 };
 
@@ -325,7 +260,7 @@ const G_GUE = {
       });
     }
     next();
-    c.timer(30, () => c.done(100 * clamp01((good + bonus - 0.5 * err) / P.target), `${bonnes(good)}${bonus ? ` + ${bonus} bonus` : ''} · ${plural(err, 'erreur')}`));
+    c.timer(c.secs(30), () => c.done(100 * clamp01((good + bonus - 0.5 * err) / (P.target * c.kOf(30))), `${bonnes(good)}${bonus ? ` + ${bonus} bonus` : ''} · ${plural(err, 'erreur')}`));
   }
 };
 
@@ -339,12 +274,12 @@ const G_LUCIOLES = {
       N: { r: [8, 30], ratios: [1.2], show: 800 },
       E: { r: [15, 45], ratios: [1.17, 1.14], show: 500 }
     });
-    const N = 20;
+    const N = c.n(20);
     c.stage.innerHTML = `<div class="question" id="qq" aria-live="polite"></div>
       <div class="banks"><button class="bank" data-s="0" aria-label="Côté gauche"></button><button class="bank" data-s="1" aria-label="Côté droit"></button></div>`;
     const banks = $$('.bank', c.stage), qq = $('#qq', c.stage);
     const areaMode = c.rng.shuffle(Array.from({ length: N }, (_, i) => i % 2 === 0));
-    let i = 0, ok = 0, big = -1, ready = false;
+    let i = 0, ok = 0, big = -1, ready = false, cnt = [0, 0];
     c.score(0); c.progress(0);
     function drawBank(bank, n, rad) {
       const W = bank.clientWidth, H = bank.clientHeight;
@@ -360,7 +295,7 @@ const G_LUCIOLES = {
       const W = banks[0].clientWidth, H = banks[0].clientHeight;
       const r0 = Math.max(5, Math.min(14, Math.sqrt(W * H * 0.22 / (Math.PI * n2))));
       const rBig = areaMode[i] ? r0 * Math.sqrt(n1 / n2) : r0;
-      drawBank(banks[big], n2, rBig); drawBank(banks[1 - big], n1, r0);
+      drawBank(banks[big], n2, rBig); drawBank(banks[1 - big], n1, r0); cnt[big] = n2; cnt[1 - big] = n1;
       qq.textContent = 'Regarde bien…';
       ready = false;
       c.later(() => {
@@ -371,9 +306,11 @@ const G_LUCIOLES = {
     banks.forEach(b => b.addEventListener('pointerdown', e => {
       e.preventDefault(); if (c.over || !ready) return;
       ready = false; i++; c.ok(null);
-      if (+b.dataset.s === big) { ok++; c.good(b, false); qq.textContent = 'Bien vu !'; } else { c.bad(b); qq.textContent = "C'était l'autre côté."; }
+      const real = `${cnt[0]} à gauche, ${cnt[1]} à droite`;
+      if (+b.dataset.s === big) { ok++; c.good(b, false); qq.textContent = `Bien vu ! ${real}.`; } else { c.bad(b); qq.textContent = `C'était l'autre côté : ${real}.`; }
+      banks.forEach((bk, s2) => { bk.innerHTML = `<div class="cover real">${cnt[s2]}</div>`; });
       c.score(ok); c.progress(i / N);
-      c.later(trial, 450);
+      c.later(trial, 900);
     }));
     requestAnimationFrame(trial);
   }
@@ -387,7 +324,7 @@ const G_PHARES = {
   id: 'phares', axis: 'memory', short: 'Phares', skill: 'memoire', name: "Les phares de l'archipel", cat: 'logic', color: '#1F5FE0', fg: '#fff', icon: '🔦',
   rule: l => "Des phares s'allument l'un après l'autre. Quand c'est ton tour, rallume-les dans le même ordre. La série s'allonge à chaque réussite."
     + (l === 'E' ? ' Un éclat rouge est un faux signal : ignore-le.' : ''),
-  info: l => ({ F: '3 essais ratés max', N: '2 essais ratés max', E: '2 essais ratés max' })[l],
+  info: l => ({ F: '3 essais ratés max · 90 s max', N: '2 essais ratés max · 90 s max', E: '2 essais ratés max · 90 s max' })[l],
   run(c) {
     const P = c.L({
       F: { n: 6, start: 2, on: 900, off: 300, fake: false, target: 7, fails: 3 },
@@ -417,8 +354,12 @@ const G_PHARES = {
       round();
     }
     function flash(i, cls, ms) { beacons[i].classList.add(cls); c.later(() => beacons[i].classList.remove(cls), ms); }
+    /* un son différent par phare (gamme pentatonique) : aide à retenir l'ordre */
+    const TONES = [392, 440, 523, 587, 659, 784, 880, 1047, 1175];
+    let timeUp = false;
+    c.timer(90, () => { timeUp = true; if (locked && !c.over) return; locked = true; round(); });
     function round() {
-      if (fails >= P.fails || seqs >= 10) {
+      if (fails >= P.fails || seqs >= 10 || timeUp) {
         // série partielle : un essai raté rapporte les phares rallumés dans l'ordre (sans dépasser la série suivante)
         const eff = Math.max(best, part);
         return c.done(100 * clamp01(eff / P.target), best ? `Plus longue série retenue : ${best} phares` + (part > best ? ` · ${partTxt}` : '') : part ? partTxt : 'Aucun phare rallumé dans l’ordre');
@@ -433,13 +374,13 @@ const G_PHARES = {
       }
       mm.textContent = `Regarde bien… (${len} phares)`;
       const on = c.tm(P.on), step = on + c.tm(P.off);
-      show.forEach((s, k) => c.later(() => { flash(s.v, s.fake ? 'fake' : 'on', on); c.beep(s.fake ? 300 : 660); }, 600 + k * step));
+      show.forEach((s, k) => c.later(() => { flash(s.v, s.fake ? 'fake' : 'on', on); c.beep(s.fake ? 220 : TONES[s.v % TONES.length]); }, 600 + k * step));
       c.later(() => { locked = false; mm.textContent = 'À toi !'; c.ok(beacons[seq[0]]); }, 600 + show.length * step);
     }
     function press(i) {
       if (c.over || locked) return;
       if (i === seq[input]) {
-        flash(i, 'on', 220); input++; c.ok(input < seq.length ? beacons[seq[input]] : null);
+        flash(i, 'on', 220); c.beep(TONES[i % TONES.length]); input++; c.ok(input < seq.length ? beacons[seq[input]] : null);
         if (input === seq.length) {
           locked = true; seqs++; best = Math.max(best, len); c.score(best); len++;
           mm.textContent = 'Bravo !'; c.good(null, false);
@@ -459,28 +400,28 @@ const G_PHARES = {
 };
 
 const G_COLLIER = {
-  id: 'collier', short: 'Collier', skill: 'logique', name: 'Le collier de coquillages', cat: 'logic', color: '#FF8FB1', fg: '#1E1B4B', icon: '🐚',
-  rule: l => "Les coquillages du collier suivent une règle cachée (forme, couleur ou nombre de points). Touche celui qui vient ensuite."
+  id: 'collier', axis: 'reason', short: 'Collier', skill: 'logique', name: 'Le collier de coquillages', cat: 'logic', color: '#FF8FB1', fg: '#1E1B4B', icon: '🐚',
+  rule: l => "Les coquillages du collier suivent un motif qui se répète (forme, couleur ou nombre de points). Touche celui qui vient ensuite."
     + (l === 'F' ? '' : ' Plusieurs choses peuvent changer en même temps.'),
   info: () => '8 colliers',
   run(c) {
     const P = c.L({ F: { vary: 1, len: 4, ch: 3, lim: 14 }, N: { vary: 2, len: 5, ch: 4, lim: 12 }, E: { vary: 3, len: 6, ch: 4, lim: 11 } });
-    const ROUNDS = 8;
-    c.stage.innerHTML = `<div class="necklace" id="nk"></div><p class="muted small" style="text-align:center;margin:0">Lequel vient ensuite ?</p><div class="answers c${P.ch === 3 ? 3 : 2}" id="ch"></div>`;
+    const ROUNDS = c.n(8), AN = { shape: 'la forme', color: 'la couleur', dots: 'le nombre de points' };
+    let hintTxt = '';
+    c.stage.innerHTML = `<div class="necklace" id="nk"></div><p class="muted small coll-h" id="chh" style="text-align:center;margin:0">Lequel vient ensuite ?</p><div class="answers c${P.ch === 3 ? 3 : 2}" id="ch"></div>`;
     const nk = $('#nk', c.stage), ch = $('#ch', c.stage);
     let r = 0, total = 0, okN = 0, stopT = null;
     c.score(0);
     const key = b => `${b.shape}-${b.color}-${b.dots}`;
     function ruleFor(attr) {
       const R = c.rng, L = P.len + 1;
-      const types = attr === 'dots' ? ['cycle2', 'cycle3', 'inc'] : ['cycle2', 'cycle3', 'inc'];
-      const t = R.pick(types);
+      /* v7 : règles VISUELLES seulement (motifs qui se répètent) ; les suites de nombres sont le rôle des Bouées */
+      const t = R.pick(['cycle2', 'cycle3', 'cycle2', 'cycle3', 'mirror']);
+      if (t === 'mirror') { const v = R.shuffle(attr === 'dots' ? [1, 2, 3, 4] : [0, 1, 2, 3]).slice(0, 3); const pat = [v[0], v[1], v[2], v[1]]; return i => pat[i % 4]; }
       if (attr === 'dots') {
-        if (t === 'inc') { const s = R.int(1, Math.max(1, 7 - L + 1)); return i => s + i; }
         const vals = R.shuffle([1, 2, 3, 4, 5]).slice(0, t === 'cycle2' ? 2 : 3); return i => vals[i % vals.length];
       }
-      if (t === 'inc') { const s = R.int(0, 3); return i => (s + i) % 4; }
-      const vals = R.shuffle([0, 1, 2, 3]).slice(0, t === 'cycle2' ? 2 : 3); return i => vals[i % vals.length];
+            const vals = R.shuffle([0, 1, 2, 3]).slice(0, t === 'cycle2' ? 2 : 3); return i => vals[i % vals.length];
     }
     function gen() {
       const R = c.rng;
@@ -503,12 +444,13 @@ const G_COLLIER = {
         if (a === 'dots') d.dots = R.int(1, 7); else d[a] = R.int(0, 3);
         if (!seen.has(key(d))) { seen.add(key(d)); opts.push(d); }
       }
-      return { seq: seq.slice(0, P.len), ans, opts: R.shuffle(opts) };
+      return { seq: seq.slice(0, P.len), ans, opts: R.shuffle(opts), attrs };
     }
     function next() {
       if (r >= ROUNDS) return c.done(total, `${okN}/${ROUNDS} colliers complétés`);
       c.progress(1);
       const Q = gen();
+      $('#chh', c.stage).textContent = hintTxt || 'Lequel vient ensuite ?'; hintTxt = '';
       nk.innerHTML = Q.seq.map(b => `<div class="bead">${beadSVG(b)}</div>`).join('') + '<div class="qslot">?</div>';
       ch.innerHTML = '';
       let answered = false;
@@ -521,9 +463,9 @@ const G_COLLIER = {
         b.addEventListener('pointerdown', e => {
           e.preventDefault(); if (c.over || answered) return; answered = true; stopT();
           if (right) { okN++; total += (100 / ROUNDS) * (0.7 + 0.3 * clamp01(1 - (c.now() - t0) / limit)); c.good(b, true); }
-          else { c.bad(b); const g = $('[data-ok]', ch); if (g) g.classList.add('reveal'); }
+          else { c.bad(b); const g = $('[data-ok]', ch); if (g) g.classList.add('reveal'); hintTxt = `Indice : au collier d’avant, ce qui changeait, c’était ${Q.attrs.map(a => AN[a]).join(' et ')}. Cherche le motif qui se répète.`; $('#chh', c.stage).textContent = hintTxt.replace('au collier d’avant, ', ''); }
           c.score(okN); r++;
-          c.later(next, right ? 350 : 800);
+          c.later(next, right ? 350 : 1500);
         });
         ch.appendChild(b);
       });
@@ -643,7 +585,7 @@ const G_RECIF = {
 };
 
 const G_COURANTS = {
-  id: 'courants', axis: 'reason', short: 'Courants', skill: 'espace', name: 'Les courants', cat: 'logic', color: '#2EC4B6', fg: '#1E1B4B', icon: '🌊',
+  id: 'courants', short: 'Courants', skill: 'espace', name: 'Les courants', cat: 'logic', color: '#2EC4B6', fg: '#1E1B4B', icon: '🌊',
   rule: l => "La barque ⛵ part de sa case et suit les flèches des courants, case après case. Touche l'île 🏝️ où elle va accoster."
     + (l === 'E' ? " Un tourbillon 🌀 fait tourner son courant d'un quart de tour dans le sens des aiguilles d'une montre." : ''),
   info: () => '6 traversées',
@@ -738,14 +680,14 @@ const DU = a => `${a.du} ${a.e} ${a.n}`;
 function perms(n) { const out = [], a = [...Array(n).keys()]; const rec = k => { if (k === n) { out.push(a.slice()); return; } for (let i = k; i < n; i++) { [a[k], a[i]] = [a[i], a[k]]; rec(k + 1); [a[k], a[i]] = [a[i], a[k]]; } }; rec(0); return out; }
 
 const G_CABINES = {
-  id: 'cabines', axis: 'reason', short: 'Cabines', skill: 'logique', name: 'Les cabines de plage', cat: 'logic', color: '#0B7A42', fg: '#fff', icon: '🏖️',
-  rule: () => "Lis les indices, puis range chaque animal dans sa cabine : touche un animal, puis une cabine. Quand tout est rangé, valide.",
-  info: l => ({ F: '4 énigmes', N: '4 énigmes', E: '3 énigmes' })[l],
+  id: 'cabines', axis: 'logic', short: 'Cabines', skill: 'logique', name: 'Les cabines de plage', cat: 'logic', color: '#0B7A42', fg: '#fff', icon: '🏖️',
+  rule: () => "Lis les indices, puis range chaque animal dans sa cabine : touche un animal, puis une cabine. Quand tout est rangé, valide. Bloqué ? Le bouton 💡 place un animal pour toi (un peu moins de points).",
+  info: () => '3 énigmes · 1 indice par énigme',
   run(c) {
     const P = c.L({
-      F: { n: 3, tpl: ['end', 'mid', 'left'], max: 3, puz: 4, lim: 40, neg: false },
-      N: { n: 4, tpl: ['end', 'mid', 'left', 'next', 'adj', 'nadj', 'notin'], max: 5, puz: 4, lim: 45, neg: false },
-      E: { n: 5, tpl: ['end', 'mid', 'left', 'next', 'adj', 'nadj', 'notin'], max: 6, puz: 3, lim: 40, neg: true }
+      F: { n: 3, tpl: ['end', 'mid', 'left'], max: 3, puz: 3, lim: 45, neg: false },
+      N: { n: 4, tpl: ['end', 'mid', 'left', 'next', 'adj', 'nadj', 'notin'], max: 5, puz: 3, lim: 50, neg: false },
+      E: { n: 5, tpl: ['end', 'mid', 'left', 'next', 'adj', 'nadj', 'notin'], max: 6, puz: 3, lim: 55, neg: true }
     });
     let pz = 0, total = 0, perfect = 0;
     c.score(0);
@@ -805,8 +747,15 @@ const G_CABINES = {
       c.stage.innerHTML = `<div class="clues">${Q.clues.map(cl => `<div class="clue">${cl.t}</div>`).join('')}</div>
         <div class="cabins" style="grid-template-columns:repeat(${n},minmax(0,1fr))" id="cab"></div>
         <div class="tray" id="tray"></div>
-        <button class="btn" id="val" disabled>Valider</button>`;
-      const cab = $('#cab', c.stage), tray = $('#tray', c.stage), val = $('#val', c.stage);
+        <div class="cab-act"><button class="btn secondary cab-hint" id="hint" aria-label="Indice : placer un animal">💡 Indice</button><button class="btn" id="val" disabled>Valider</button></div>`;
+      const cab = $('#cab', c.stage), tray = $('#tray', c.stage), val = $('#val', c.stage), hintB = $('#hint', c.stage);
+      let hints = 0;
+      hintB.addEventListener('click', () => {
+        if (c.over || answered || hints >= 1) return;
+        const k = place.findIndex((v, j) => v !== Q.sol[j]); if (k < 0) return;
+        const a = Q.sol[k], prev = place.indexOf(a); if (prev >= 0) place[prev] = null;
+        place[k] = a; sel = null; hints++; hintB.disabled = true; draw();
+      });
       function draw() {
         cab.innerHTML = '';
         for (let k = 0; k < n; k++) {
@@ -839,7 +788,7 @@ const G_CABINES = {
         let good = 0;
         $$('.cabin', cab).forEach((b, k) => { const ok = place[k] === Q.sol[k]; if (ok) good++; b.classList.add(ok ? 'good' : 'wrong'); });
         const frac = good / n;
-        total += (100 / P.puz) * frac * (0.7 + 0.3 * clamp01(1 - (c.now() - t0) / limit));
+        total += (100 / P.puz) * frac * (0.7 + 0.3 * clamp01(1 - (c.now() - t0) / limit)) * (hints ? 0.8 : 1);
         if (good === n) { perfect++; c.good(null, true); } else c.bad(cab);
         c.score(perfect); pz++;
         c.later(next, 1400);
@@ -852,13 +801,13 @@ const G_CABINES = {
 };
 
 const G_MOUETTES = {
-  id: 'mouettes', axis: 'reason', short: 'Mouettes', skill: 'logique', name: 'Le tri des mouettes', cat: 'logic', color: '#4E5A73', fg: '#fff', icon: '🕊️',
+  id: 'mouettes', axis: 'logic', short: 'Mouettes', skill: 'logique', name: 'Le tri des mouettes', cat: 'logic', color: '#4E5A73', fg: '#fff', icon: '🕊️',
   rule: l => "La mouette apporte une carte. Dépose-la dans le bon panier. La règle de tri est secrète : seuls ✓ et ✗ te guident. Et elle change en cours de route !"
     + (l === 'F' ? ' On te préviendra quand elle change.' : ''),
-  info: () => '24 cartes',
+  info: () => '16 cartes',
   run(c) {
     const P = c.L({ F: { B: 3, dims: ['color', 'shape', 'count'], K: [3, 3], warn: true }, N: { B: 3, dims: ['color', 'shape', 'count'], K: [3, 3], warn: false }, E: { B: 3, dims: ['color', 'shape', 'count'], K: [3, 3], warn: false, pers: true } });
-    const TOTAL = 24, DN = { color: 'la couleur', shape: 'la forme', count: 'le nombre' };
+    const TOTAL = c.n(16), DN = { color: 'la couleur', shape: 'la forme', count: 'le nombre' };
     const models = Array.from({ length: P.B }, (_, b) => ({ shape: b, color: b, count: b + 1 }));
     c.stage.innerHTML = `<div class="banner" id="bn" aria-live="polite"></div><div class="sortcard" id="card"></div>
       <div class="baskets" style="grid-template-columns:repeat(${P.B},1fr)" id="bk"></div>`;
@@ -960,7 +909,7 @@ const G_CRABES = {
         const i = c.rng.pick(free);
         let k = want;
         if (P.cols > 1 && !c.rng.chance(P.pt)) { do { k = c.rng.int(0, P.cols - 1); } while (k === want); }
-        const me = { k, tapped: false }; occ[i] = me;
+        const me = { k, tapped: false, t: c.now() }; occ[i] = me;
         if (k === want) shown++;
         const w = holes[i].firstElementChild; w.innerHTML = crabSVG(k); holes[i].classList.add('up');
         refreshOk();
@@ -977,12 +926,12 @@ const G_CRABES = {
       e.preventDefault(); if (c.over) return;
       const o = occ[i]; if (!o || o.tapped) return;
       o.tapped = true;
-      if (o.k === want) { hits++; h.classList.add('hit'); c.good(h, false); c.score(hits); }
+      if (o.k === want) { hits++; c.rt(c.now() - o.t); h.classList.add('hit'); c.good(h, false); c.score(hits); }
       else { wrong++; c.bad(h); }
       refreshOk();
     }));
     spawn();
-    c.timer(30, () => c.done(100 * clamp01((hits - 0.5 * wrong) / Math.max(1, shown)), `${hits}/${shown} crabe${shown > 1 ? 's' : ''} attrapé${hits > 1 ? 's' : ''}${wrong ? ` · ${plural(wrong, 'erreur')} de couleur` : ''}`));
+    c.timer(c.secs(30), () => c.done(100 * clamp01((hits - 0.5 * wrong) / Math.max(1, shown)), `${hits}/${shown} crabe${shown > 1 ? 's' : ''} attrapé${hits > 1 ? 's' : ''}${wrong ? ` · ${plural(wrong, 'erreur')} de couleur` : ''}`));
   }
 };
 
@@ -990,9 +939,9 @@ const G_BULLES = {
   id: 'bulles', axis: 'calc', short: 'Bulles', skill: 'calcul', name: 'Les bulles du plongeur', cat: 'logic', color: '#0E7490', fg: '#fff', icon: '🤿',
   rule: l => l === 'E' ? 'L’ardoise du plongeur montre un total. Touche les 3 bulles dont la somme fait ce total.'
     : 'L’ardoise du plongeur montre un total. Touche les 2 bulles dont la somme fait ce total.',
-  info: () => '40 secondes',
+  info: () => '30 secondes',
   run(c) {
-    const P = c.L({ F: { k: 2, max: 10, n: 5, target: 11 }, N: { k: 2, max: 25, n: 6, target: 12 }, E: { k: 3, max: 20, n: 6, target: 8 } });
+    const P = c.L({ F: { k: 2, max: 10, n: 5, target: 8.5 }, N: { k: 2, max: 25, n: 6, target: 9 }, E: { k: 3, max: 20, n: 6, target: 6 } });
     c.stage.innerHTML = `<div class="slate" id="sl" aria-live="polite"></div><div class="bubbles" id="bb"></div><div class="streak" id="hint"></div>`;
     const sl = $('#sl', c.stage), bb = $('#bb', c.stage), hint = $('#hint', c.stage);
     let good = 0, err = 0, np = 0, Q = null, sel = [], busy = false;
@@ -1035,7 +984,7 @@ const G_BULLES = {
       drawSlate(); markOk();
     }
     next();
-    c.timer(40, () => c.done(100 * clamp01((good - 0.5 * err) / P.target), `${good} ${good > 1 ? 'totaux' : 'total'} trouvé${good > 1 ? 's' : ''} · ${plural(err, 'erreur')}`));
+    c.timer(c.secs(30), () => c.done(100 * clamp01((good - 0.5 * err) / (P.target * c.kOf(30))), `${good} ${good > 1 ? 'totaux' : 'total'} trouvé${good > 1 ? 's' : ''} · ${plural(err, 'erreur')}`));
   }
 };
 
@@ -1114,7 +1063,7 @@ function vitralCell(a) {
   return `<span class="vc n${n}">${Array.from({ length: n }, () => `<svg viewBox="0 0 100 100" style="width:${size}px;height:${size}px">${shapeInner(a.shape, COLORS[a.color].h, 7)}</svg>`).join('')}</span>`;
 }
 const G_VITRAUX = {
-  id: 'vitraux', axis: 'logic', short: 'Vitraux', skill: 'logique', name: 'Les vitraux du phare', cat: 'logic', color: '#4338CA', fg: '#fff', icon: '🪟',
+  id: 'vitraux', axis: 'reason', short: 'Vitraux', skill: 'logique', name: 'Les vitraux du phare', cat: 'logic', color: '#4338CA', fg: '#fff', icon: '🪟',
   rule: () => 'Chaque ligne du vitrail suit des règles (forme, couleur, nombre). Trouve la pièce qui complète la case vide.',
   info: () => '8 vitraux',
   run(c) {
@@ -1174,7 +1123,7 @@ const G_VITRAUX = {
 
 /* --- Suites de nombres --- */
 const G_SUITES = {
-  id: 'suites', axis: 'logic', short: 'Bouées', skill: 'calcul', name: 'Les bouées numérotées', cat: 'logic', color: '#B45309', fg: '#fff', icon: '🔢',
+  id: 'suites', axis: 'reason', short: 'Bouées', skill: 'calcul', name: 'Les bouées numérotées', cat: 'logic', color: '#B45309', fg: '#fff', icon: '🔢',
   rule: () => 'Les bouées suivent une règle de nombres. Trouve le nombre qui vient ensuite.',
   info: () => '8 suites',
   run(c) {
@@ -1279,7 +1228,7 @@ const G_BOUTIQUE = {
       co.appendChild(b);
     });
     next();
-    c.timer(40, () => c.done(100 * clamp01((paid + bonus * 0.5 - 0.5 * err) / P.target), `${paid} achat${paid > 1 ? 's' : ''} payé${paid > 1 ? 's' : ''}${bonus ? ` · ${bonus} bonus` : ''} · ${plural(err, 'erreur')}`));
+    c.timer(c.secs(40), () => c.done(100 * clamp01((paid + bonus * 0.5 - 0.5 * err) / (P.target * c.kOf(40))), `${paid} achat${paid > 1 ? 's' : ''} payé${paid > 1 ? 's' : ''}${bonus ? ` · ${bonus} bonus` : ''} · ${plural(err, 'erreur')}`));
   }
 };
 
@@ -1501,73 +1450,115 @@ const G_FILET = {
   }
 };
 
-/* --- Les énigmes du phare : banque de questions (questions.js) --- */
-const ENIG_TYPES = { suite: 'Suite', intrus: 'Intrus', deduction: 'Déduction', observation: 'Observation', 'calcul-astucieux': 'Calcul astucieux', mots: 'Jeu de mots' };
-function enigPick(c, n) {
-  const bank = (typeof QUESTIONS !== 'undefined' ? QUESTIONS : []).filter(q => q.lv === c.level);
-  // défi du jour, famille, duel : mêmes questions pour tout le monde (même graine), sans tenir compte de l'historique
+/* --- Les énigmes du phare : banque de questions (questions.js + logique2.js) --- */
+const ENIG_TYPES = { suite: 'Suite', intrus: 'Intrus', deduction: 'Déduction', observation: 'Observation', 'calcul-astucieux': 'Calcul astucieux', mots: 'Jeu de mots', piege: 'Question piège' };
+const ENIG_BANK = () => [...(typeof QUESTIONS !== 'undefined' ? QUESTIONS : []), ...(typeof LOGIQUE2 !== 'undefined' ? LOGIQUE2 : [])];
+/* Tirage sans répétition : on note les questions vues (clé key) et on recommence un cycle quand tout a été vu */
+function freshPick(c, bank, n, key) {
   if (['daily', 'family', 'duel'].includes(c.mode) || typeof store === 'undefined') return { list: c.rng.shuffle(bank.slice()).slice(0, n), mark: false };
-  const all = store.get('enigmes:vus', {}), seen = all[c.level] || [];
+  const all = store.get(key, {}), seen = all[c.level] || [];
   if (c.practice) { const old = bank.filter(q => seen.includes(q.id)); return { list: c.rng.shuffle((old.length >= n ? old : bank).slice()).slice(0, n), mark: false }; }
   const fresh = c.rng.shuffle(bank.filter(q => !seen.includes(q.id)));
   if (fresh.length >= n) return { list: fresh.slice(0, n), mark: true };
-  // toutes (ou presque) déjà vues : on finit les nouvelles, on complète avec d'anciennes et on recommence un cycle
   const fill = c.rng.shuffle(bank.filter(q => seen.includes(q.id))).slice(0, n - fresh.length);
-  all[c.level] = []; store.set('enigmes:vus', all);
+  all[c.level] = []; store.set(key, all);
   return { list: [...fresh, ...fill], mark: true };
+}
+function markSeen(key, lvl, id) { if (typeof store === 'undefined') return; const all = store.get(key, {}); all[lvl] = [...new Set([...(all[lvl] || []), id])]; store.set(key, all); }
+function enigPick(c, n) { return freshPick(c, ENIG_BANK().filter(q => q.lv === c.level), n, 'enigmes:vus'); }
+const esc5 = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+/* Questionnaire à 4 choix, commun aux énigmes et au quiz de culture */
+function runMCQ(c, o) {
+  const { list, mark, rounds, lim, label, onSeen } = o;
+  c.stage.innerHTML = `<div class="enig-card"><span class="enig-type" id="et"></span><p class="enig-q" id="eq"></p></div>
+    <div class="answers" id="ch"></div><div class="enig-why" id="ew" aria-live="polite"></div><button class="btn enig-next" id="en" hidden>Suivant</button>`;
+  const et = $('#et', c.stage), eq = $('#eq', c.stage), ch = $('#ch', c.stage), ew = $('#ew', c.stage), en = $('#en', c.stage);
+  let r = 0, total = 0, okN = 0, onNext = null;
+  c.score(0); c.progress(0);
+  en.addEventListener('pointerdown', e => { e.preventDefault(); if (onNext) onNext(); });
+  function next() {
+    if (r >= Math.min(rounds, list.length)) { c.meta({ ok: okN, n: list.length }); return c.done(list.length ? total * rounds / list.length : 0, `${okN}/${list.length} bonne${okN > 1 ? 's' : ''} réponse${okN > 1 ? 's' : ''}`); }
+    const Q = list[r];
+    c.progress(r / rounds);
+    et.textContent = `${label(Q)} · ${r + 1}/${list.length}`;
+    eq.textContent = Q.q.replace(/([\d▲△🐟🦀]),? (?=[\d▲△🐟🦀…?])/gu, m => m.replace(' ', ' '));
+    ew.textContent = ''; ew.className = 'enig-why'; en.hidden = true; onNext = null;
+    const opts = c.rng.shuffle(Q.choices.map((t, i) => ({ t, ok: i === Q.a })));
+    const long = opts.some(o2 => o2.t.length > 9);
+    ch.className = 'answers ' + (long ? 'c1' : 'c2');
+    ch.innerHTML = '';
+    let answered = false;
+    const t0 = c.now(), limit = c.tm(lim * 1000);
+    const stop = c.timer(lim, () => reply(null));
+    opts.forEach(o2 => {
+      const b = document.createElement('button'); b.className = 'ans enig' + (long ? ' long' : ''); b.textContent = o2.t;
+      if (o2.ok) b.dataset.ok = '1';
+      b.addEventListener('pointerdown', e => { e.preventDefault(); reply(b); });
+      ch.appendChild(b);
+    });
+    if (c.practice) c.ok(ch.querySelector('[data-ok]'));
+    function reply(b) {
+      if (c.over || answered) return; answered = true; stop();
+      if (mark) onSeen(Q);
+      const right = !!(b && b.dataset.ok), good = ch.querySelector('[data-ok]');
+      if (right) { okN++; total += (100 / rounds) * (0.85 + 0.15 * clamp01(1 - (c.now() - t0) / limit)); b.classList.add('mark-ok'); c.good(b, true); }
+      else { if (b) { b.classList.add('mark-ko'); c.bad(b); } else c.bad(ch); if (good) good.classList.add('reveal'); }
+      c.score(okN); r++;
+      ew.innerHTML = `<b>${right ? '✓ Bien vu !' : b ? '✗ Pas cette fois.' : '⏱ Temps écoulé.'}</b> ${esc5(Q.why)}`;
+      ew.classList.add(right ? 'ok' : 'ko');
+      let gone = false; const go = () => { if (gone || c.over) return; gone = true; onNext = null; next(); };
+      onNext = go; en.hidden = false; en.textContent = r >= list.length ? 'Voir mon score' : 'Suivant';
+      if (right) c.later(go, c.tm(1700));
+      requestAnimationFrame(() => { try { en.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } });
+    }
+  }
+  next();
 }
 const G_ENIGMES = {
   id: 'enigmes', axis: 'logic', short: 'Énigmes', skill: 'logique', name: 'Les énigmes du phare', cat: 'logic', color: '#BE123C', fg: '#fff', icon: '💡',
   rule: () => 'Lis bien chaque question : la réponse est sous tes yeux, pas besoin de connaissances. Touche la bonne réponse parmi les 4. Une explication suit chaque réponse.',
   info: () => '6 questions',
   run(c) {
-    const ROUNDS = 6, LIM = 25;
-    const { list, mark } = enigPick(c, ROUNDS);
-    c.stage.innerHTML = `<div class="enig-card"><span class="enig-type" id="et"></span><p class="enig-q" id="eq"></p></div>
-      <div class="answers" id="ch"></div><div class="enig-why" id="ew" aria-live="polite"></div><button class="btn enig-next" id="en" hidden>Suivant</button>`;
-    const et = $('#et', c.stage), eq = $('#eq', c.stage), ch = $('#ch', c.stage), ew = $('#ew', c.stage), en = $('#en', c.stage);
-    let r = 0, total = 0, okN = 0, onNext = null;
-    c.score(0); c.progress(0);
-    en.addEventListener('pointerdown', e => { e.preventDefault(); if (onNext) onNext(); });
-    function next() {
-      if (r >= Math.min(ROUNDS, list.length)) return c.done(list.length ? total * ROUNDS / list.length : 0, `${okN}/${list.length} bonne${okN > 1 ? 's' : ''} réponse${okN > 1 ? 's' : ''}`);
-      const Q = list[r];
-      c.progress(r / ROUNDS);
-      et.textContent = `${ENIG_TYPES[Q.type] || 'Énigme'} · ${r + 1}/${list.length}`;
-      eq.textContent = Q.q.replace(/([\d▲△🐟🦀]),? (?=[\d▲△🐟🦀…?])/gu, m => m.replace(' ', '\u00a0'));
-      ew.textContent = ''; ew.className = 'enig-why'; en.hidden = true; onNext = null;
-      const opts = c.rng.shuffle(Q.choices.map((t, i) => ({ t, ok: i === Q.a })));
-      const long = opts.some(o => o.t.length > 9);
-      ch.className = 'answers ' + (long ? 'c1' : 'c2');
-      ch.innerHTML = '';
-      let answered = false;
-      const t0 = c.now(), limit = c.tm(LIM * 1000);
-      const stop = c.timer(LIM, () => reply(null));
-      opts.forEach(o => {
-        const b = document.createElement('button'); b.className = 'ans enig' + (long ? ' long' : ''); b.textContent = o.t;
-        if (o.ok) b.dataset.ok = '1';
-        b.addEventListener('pointerdown', e => { e.preventDefault(); reply(b); });
-        ch.appendChild(b);
-      });
-      if (c.practice) c.ok(ch.querySelector('[data-ok]'));
-      function reply(b) {
-        if (c.over || answered) return; answered = true; stop();
-        if (mark) { const all = store.get('enigmes:vus', {}); all[c.level] = [...new Set([...(all[c.level] || []), Q.id])]; store.set('enigmes:vus', all); }
-        const right = !!(b && b.dataset.ok), good = ch.querySelector('[data-ok]');
-        if (right) { okN++; total += (100 / ROUNDS) * (0.85 + 0.15 * clamp01(1 - (c.now() - t0) / limit)); b.classList.add('mark-ok'); c.good(b, true); }
-        else { if (b) { b.classList.add('mark-ko'); c.bad(b); } else c.bad(ch); if (good) good.classList.add('reveal'); }
-        c.score(okN); r++;
-        ew.innerHTML = `<b>${right ? '✓ Bien vu !' : b ? '✗ Pas cette fois.' : '⏱ Temps écoulé.'}</b> ${esc5(Q.why)}`;
-        ew.classList.add(right ? 'ok' : 'ko');
-        let gone = false; const go = () => { if (gone || c.over) return; gone = true; onNext = null; next(); };
-        onNext = go; en.hidden = false; en.textContent = r >= list.length ? 'Voir mon score' : 'Suivant';
-        if (right) c.later(go, c.tm(1500));
-        requestAnimationFrame(() => { try { en.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } });
-      }
-    }
-    next();
+    const { list, mark } = enigPick(c, 6);
+    runMCQ(c, { list, mark, rounds: 6, lim: 25, label: Q => ENIG_TYPES[Q.type] || 'Énigme', onSeen: Q => markSeen('enigmes:vus', c.level, Q.id) });
   }
 };
-const esc5 = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
-const GAMES = [G_LANTERNE, G_BATEAUX, G_VENT, G_CONSTEL, G_GUE, G_LUCIOLES, G_PHARES, G_COLLIER, G_RECIF, G_COURANTS, G_CABINES, G_MOUETTES, G_CRABES, G_BULLES, G_MYSTERE, G_VITRAUX, G_SUITES, G_BOUTIQUE, G_PONT, G_MAREE, G_FILET, G_ENIGMES];
+/* --- Le quiz de la vigie : culture générale (culture.js), 3 manches de 4 questions --- */
+/* Petit jeu provisoire, utilisé seulement si culture.js ne se charge pas */
+const CULTURE_PROV = [
+  { id: 'P-01', lv: 'F', theme: 'nature', q: 'Combien de pattes a une araignée ?', choices: ['8', '6', '10', '4'], a: 0, why: 'Les araignées ont 8 pattes ; les insectes en ont 6.' },
+  { id: 'P-02', lv: 'F', theme: 'geo', q: 'Quelle est la capitale de la Belgique ?', choices: ['Bruxelles', 'Anvers', 'Liège', 'Gand'], a: 0, why: 'Bruxelles est la capitale de la Belgique.' },
+  { id: 'P-03', lv: 'F', theme: 'arts', q: 'Combien de notes compte la gamme do, ré, mi, fa, sol, la, si ?', choices: ['7', '8', '5', '12'], a: 0, why: 'Do, ré, mi, fa, sol, la, si : 7 notes.' },
+  { id: 'P-04', lv: 'F', theme: 'espace', q: 'Quelle planète habitons-nous ?', choices: ['La Terre', 'Mars', 'Vénus', 'Jupiter'], a: 0, why: 'Nous vivons sur la Terre, 3e planète à partir du Soleil.' },
+  { id: 'P-05', lv: 'N', theme: 'sciences', q: 'À quelle température l’eau pure bout-elle au niveau de la mer ?', choices: ['100 °C', '90 °C', '120 °C', '80 °C'], a: 0, why: 'Au niveau de la mer, l’eau pure bout à 100 °C.' },
+  { id: 'P-06', lv: 'N', theme: 'hist', q: 'En quelle année la Belgique est-elle devenue indépendante ?', choices: ['1830', '1789', '1914', '1815'], a: 0, why: 'La révolution belge de 1830 mène à l’indépendance.' },
+  { id: 'P-07', lv: 'N', theme: 'langue', q: 'Quel est le pluriel de « cheval » ?', choices: ['Chevaux', 'Chevals', 'Chevaus', 'Chevails'], a: 0, why: 'Les mots en -al font souvent leur pluriel en -aux.' },
+  { id: 'P-08', lv: 'N', theme: 'nature', q: 'Quel est le plus grand animal vivant ?', choices: ['La baleine bleue', 'L’éléphant d’Afrique', 'Le requin-baleine', 'La girafe'], a: 0, why: 'La baleine bleue peut dépasser 25 mètres.' },
+  { id: 'P-09', lv: 'E', theme: 'sciences', q: 'Quel gaz les plantes absorbent-elles pour la photosynthèse ?', choices: ['Le dioxyde de carbone', 'L’oxygène', 'L’azote', 'L’hélium'], a: 0, why: 'Les plantes captent le CO₂ et rejettent de l’oxygène.' },
+  { id: 'P-10', lv: 'E', theme: 'geo', q: 'Quel fleuve traverse Liège ?', choices: ['La Meuse', 'L’Escaut', 'La Sambre', 'La Lys'], a: 0, why: 'Liège est bâtie sur la Meuse.' },
+  { id: 'P-11', lv: 'E', theme: 'arts', q: 'Qui a peint « La Joconde » ?', choices: ['Léonard de Vinci', 'Michel-Ange', 'Raphaël', 'Rembrandt'], a: 0, why: 'Léonard de Vinci a peint la Joconde au début du XVIe siècle.' },
+  { id: 'P-12', lv: 'E', theme: 'sport', q: 'Combien de joueurs une équipe de football a-t-elle sur le terrain ?', choices: ['11', '10', '12', '9'], a: 0, why: 'Onze joueurs par équipe, gardien compris.' }
+];
+const CULTURE_BANK = () => (typeof CULTURE !== 'undefined' && CULTURE.length ? CULTURE : CULTURE_PROV);
+const CULT_THEMES = { geo: 'Géographie', hist: 'Histoire', sciences: 'Sciences', nature: 'Nature', arts: 'Arts', langue: 'Langue', sport: 'Sport', belgique: 'Belgique', quotidien: 'Vie de tous les jours', espace: 'Espace' };
+const QUIZ_M = [
+  { id: 'vigie', short: 'Vigie : sciences', name: 'La vigie · Sciences et nature', th: ['sciences', 'nature', 'espace'], icon: '🔬', color: '#0F766E' },
+  { id: 'vigie2', short: 'Vigie : histoire', name: 'La vigie · Histoire et géographie', th: ['hist', 'geo', 'belgique'], icon: '🗺️', color: '#9A3412' },
+  { id: 'vigie3', short: 'Vigie : arts', name: 'La vigie · Arts, langue et vie', th: ['arts', 'langue', 'sport', 'quotidien'], icon: '🎨', color: '#6D28D9' }
+];
+function quizBank(th, lv) {
+  const all = CULTURE_BANK(), mine = all.filter(q => q.lv === lv && th.includes(q.theme));
+  return mine.length >= 4 ? mine : all.filter(q => q.lv === lv);
+}
+const QUIZ_GAMES = QUIZ_M.map(m => ({
+  id: m.id, axis: 'culture', short: m.short, skill: 'culture', name: m.name, cat: 'logic', color: m.color, fg: '#fff', icon: m.icon, quiz: m,
+  rule: () => `Une manche de 4 questions de culture générale (${m.th.map(t => CULT_THEMES[t].toLowerCase()).join(', ')}). Touche la bonne réponse parmi les 4, puis lis l’explication.`,
+  info: () => '4 questions',
+  run(c) {
+    const { list, mark } = freshPick(c, quizBank(m.th, c.level), 4, 'culture:vus');
+    runMCQ(c, { list, mark, rounds: 4, lim: 20, label: Q => CULT_THEMES[Q.theme] || 'Culture', onSeen: Q => markSeen('culture:vus', c.level, Q.id) });
+  }
+}));
+
+const GAMES = [G_BATEAUX, G_VENT, G_CONSTEL, G_GUE, G_LUCIOLES, G_PHARES, G_COLLIER, G_RECIF, G_COURANTS, G_CABINES, G_MOUETTES, G_CRABES, G_BULLES, G_MYSTERE, G_VITRAUX, G_SUITES, G_BOUTIQUE, G_PONT, G_MAREE, G_FILET, G_ENIGMES, ...QUIZ_GAMES];

@@ -27,28 +27,42 @@ const PROFILES = {
 const LV_ORDER = ['F', 'N', 'E'];
 const prof = () => PROFILES[settings.profile] || PROFILES.classic;
 function clampLevel(l, p = prof()) { const i = LV_ORDER.indexOf(l), a = LV_ORDER.indexOf(p.min), b = LV_ORDER.indexOf(p.max); return LV_ORDER[Math.max(a, Math.min(b, i < 0 ? a : i))]; }
-/* ---------- Les 6 catégories du grand bilan (champ axis des jeux) ---------- */
-const AX_ORDER = ['calc', 'logic', 'reason', 'observe', 'memory', 'speed'];
+/* ---------- Les 7 catégories du bilan (champ axis des jeux) ---------- */
+const AX_ORDER = ['speed', 'observe', 'memory', 'calc', 'reason', 'logic', 'culture'];
 const AXES = {
-  calc: { name: 'Calcul mental', short: 'Calcul', icon: '🧮', games: ['gue', 'bulles', 'boutique'] },
-  logic: { name: 'Logique', short: 'Logique', icon: '🧩', games: ['enigmes', 'vitraux', 'suites'] },
-  reason: { name: 'Raisonnement', short: 'Raisonnement', icon: '🔎', games: ['cabines', 'mouettes', 'courants'] },
-  observe: { name: 'Observation', short: 'Observation', icon: '👁️', games: ['mystere', 'lucioles', 'recif'] },
-  memory: { name: 'Mémoire', short: 'Mémoire', icon: '🧠', games: ['phares', 'pont', 'filet'] },
-  speed: { name: 'Rapidité', short: 'Rapidité', icon: '⚡', games: ['lanterne', 'vent', 'crabes'] }
+  speed: { name: 'Rapidité', short: 'Rapidité', icon: '⚡', games: ['crabes', 'vent', 'constellation'], what: 'faire vite une tâche simple' },
+  observe: { name: 'Observation', short: 'Observ.', icon: '👁️', games: ['lucioles', 'recif', 'mystere'], what: 'repérer, comparer, voir dans l’espace' },
+  memory: { name: 'Mémoire', short: 'Mémoire', icon: '🧠', games: ['phares', 'filet', 'pont'], what: 'garder en tête un ordre, des places' },
+  calc: { name: 'Calcul', short: 'Calcul', icon: '🧮', games: ['gue', 'bulles', 'boutique'], what: 'calcul mental et monnaie' },
+  reason: { name: 'Raisonnement', short: 'Raison.', icon: '🔎', games: ['vitraux', 'collier', 'suites'], what: 'trouver une règle cachée' },
+  logic: { name: 'Logique et souplesse', short: 'Logique', icon: '🧩', games: ['mouettes', 'cabines', 'enigmes'], what: 'déduire, changer de règle' },
+  culture: { name: 'Culture générale', short: 'Culture', icon: '📚', games: ['vigie', 'vigie2', 'vigie3'], what: 'ce que tu as appris' }
 };
-/* Ordre fixe : on alterne les catégories pour varier le rythme (calcul, rapidité, logique, observation, raisonnement, mémoire) ×3 */
-const BILAN_ROUND = ['calc', 'speed', 'logic', 'observe', 'reason', 'memory'];
-const BILAN_IDS = [0, 1, 2].flatMap(k => BILAN_ROUND.map(a => AXES[a].games[k]));
+/* Ordre fixe : on alterne les catégories pour varier le rythme */
+const BILAN_ROUND = ['calc', 'speed', 'reason', 'observe', 'logic', 'memory', 'culture'];
+/* Deux formats : express (le 1er jeu de chaque catégorie, ≈ 8 min, chaque semaine) et complet (21 jeux, chaque mois) */
+const BILAN_FMT = {
+  express: { name: 'Bilan express', short: 'express', ids: BILAN_ROUND.map(a => AXES[a].games[0]), mins: '≈ 8 min', every: 'chaque semaine', icon: '⚡' },
+  complet: { name: 'Bilan complet', short: 'complet', ids: [0, 1, 2].flatMap(k => BILAN_ROUND.map(a => AXES[a].games[k])), mins: '≈ 25 min', every: 'chaque mois', icon: '📊' }
+};
+const BILAN_IDS = BILAN_FMT.complet.ids;
 /* Niveau de chaque catégorie : réglé par les bilans (niveau automatique) ou fixe (= settings.level) */
 function initLevels() {
   const raw = store.get('settings', {}), s = (!settings.levels && raw.level) ? raw.level : prof().start;
   if (!settings.levels || typeof settings.levels !== 'object') settings.levels = {};
+  /* v6 → v7 : l'ancienne « logique » (énigmes, vitraux, suites) devient « raisonnement » et l'ancien « raisonnement » (cabines, mouettes) devient « logique » */
+  if (settings.levelsV !== 7) { const o = settings.levels; if (o.logic || o.reason) { const l = o.logic, r = o.reason; o.reason = l || o.reason; o.logic = r || o.logic; } settings.levelsV = 7; }
   AX_ORDER.forEach(a => { settings.levels[a] = clampLevel(settings.levels[a] || s); });
 }
 const catLevel = a => clampLevel(settings.autoLevel ? (settings.levels || {})[a] || prof().start : settings.level);
 const curLevels = () => Object.fromEntries(AX_ORDER.map(a => [a, catLevel(a)]));
-function setProfile(k) { const p = PROFILES[k]; settings.profile = k; settings.level = p.start; settings.chrono = p.chrono; settings.levels = Object.fromEntries(AX_ORDER.map(a => [a, p.start])); saveSettings(); }
+function setProfile(k) {
+  const p = PROFILES[k], by = settings.levelsBy || {};
+  if (settings.profile && settings.levels) by[settings.profile] = { ...settings.levels };
+  settings.levelsBy = by; settings.profile = k; settings.level = p.start; settings.chrono = p.chrono;
+  /* chaque profil garde ses propres niveaux : revenir à un profil retrouve où on en était */
+  settings.levels = by[k] ? { ...by[k] } : Object.fromEntries(AX_ORDER.map(a => [a, p.start])); saveSettings();
+}
 function saveSettings() { store.set('settings', settings); applyTheme(); }
 function applyTheme() {
   const root = document.documentElement;
@@ -152,7 +166,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 function bestOf(id) { return Math.max(-1, ...['F', 'N', 'E'].map(l => store.get(recKey(id, l), -1))); }
 /* Description simple de chaque jeu (ce qu'on fait vraiment) */
 const WHAT = {
-  lanterne: 'Touche dès que la lanterne s’allume', bateaux: 'Touche les bateaux, évite les requins',
+  bateaux: 'Touche les bateaux, évite les requins',
   vent: 'Suis la flèche, pas le vent', constellation: 'Retrouve la forme vue un instant',
   gue: 'Calcul mental : choisis le bon résultat', lucioles: 'Quel côté en a le plus ?',
   phares: 'Mémorise l’ordre des lumières', collier: 'Trouve le coquillage suivant',
@@ -162,11 +176,12 @@ const WHAT = {
   mystere: 'Devine l’image qui se dévoile', vitraux: 'Casse-tête : complète la grille',
   suites: 'Trouve le nombre suivant', boutique: 'Paie le prix exact en euros',
   pont: 'Retrouve l’objet qui a changé', maree: 'Arrête le temps pile à l’heure',
-  filet: 'Retiens où brillaient les poissons', enigmes: 'Énigmes de logique, la réponse est sous tes yeux'
+  filet: 'Retiens où brillaient les poissons', enigmes: 'Énigmes de logique, la réponse est sous tes yeux',
+  vigie: 'Quiz : sciences, nature et espace', vigie2: 'Quiz : histoire, géographie, Belgique', vigie3: 'Quiz : arts, langue, sport et vie de tous les jours'
 };
-const NEW_GAMES = ['pont', 'maree', 'filet', 'enigmes'];
+const NEW_GAMES = ['vigie', 'vigie2', 'vigie3'];
 /* Compétences travaillées (champ skill de chaque jeu) et parcours thématiques */
-const SKILLS = { reflexe: 'Réflexes', memoire: 'Mémoire', logique: 'Logique', calcul: 'Calcul', attention: 'Attention', espace: 'Espace', langage: 'Langage' };
+const SKILLS = { reflexe: 'Réflexes', memoire: 'Mémoire', logique: 'Logique', calcul: 'Calcul', attention: 'Attention', espace: 'Espace', langage: 'Langage', culture: 'Culture' };
 const BAD_PAIRS = [['bateaux', 'crabes'], ['collier', 'vitraux']]; // trop proches : jamais dans la même partie
 const pairOk = (list, g) => !BAD_PAIRS.some(([a, b]) => (g.id === a && list.some(x => x.id === b)) || (g.id === b && list.some(x => x.id === a)));
 const THEMES = {
@@ -178,7 +193,7 @@ const THEMES = {
 /* Liste des jeux de l'accueil : rangée par catégorie du bilan, puis les jeux « en plus » */
 const GROUPS = [
   ...AX_ORDER.map(a => [a, `${AXES[a].icon} ${AXES[a].name}`, g => g.axis === a]),
-  ['more', '🎲 Et aussi (hors bilan)', g => !g.axis]
+  ['more', '🎲 Et aussi (hors bilan : duel, turbo, entraînement)', g => !g.axis]
 ];
 function gameRow(g, lvl) {
   const rec = store.get(recKey(g.id, lvl), null), n = rec == null ? 0 : starsOf(rec);
@@ -207,87 +222,18 @@ function readySheet(title, sub, go) {
   });
 }
 
-function home() {
-  Clock.reset(); S = null;
-  if (!settings.profile) { const seen = store.get('seen', false); app.innerHTML = `<div class="screen home h2"><div class="home-sky" aria-hidden="true">${HOME_ART}</div><header class="hh"><div><div class="wordmark">Mind<b>Sprint</b></div><div class="slogan">Muscle tes méninges en t’amusant !</div></div></header></div>`; if (seen) { settings.profile = 'classic'; saveSettings(); } else { setTimeout(() => profileSheet(true), 200); return; } }
-  settings.level = clampLevel(settings.level); initLevels(); store.set('settings', settings);
-  const first = !store.get('seen', false), lvl = settings.level;
-  const st = streakNow(), daily = store.get('daily', {}), doneToday = daily.d === today(), jk = st.n > 0 && jokerFree();
-  const mine = myBilans(), lastB = mine[mine.length - 1], run = bilanRun(), expired = bilanExpired();
-  const ageB = lastB ? dayDiff(lastB.d, today()) : null;
-  const streakMsg = st.saved && !doneToday ? `Tu as manqué le défi hier… Pas de panique : ton joker 🛟 de la semaine garde ta série de ${st.n} jour${st.n > 1 ? 's' : ''} si tu joues aujourd’hui !` : st.n ? `Série de ${st.n} jour${st.n > 1 ? 's' : ''} 🔥 ${doneToday ? 'Défi du jour réussi, bravo !' : 'Le défi du jour t’attend.'}` : '';
-  const bubble = first ? 'Salut, moi c’est Mèche ! Commence par le grand bilan : 18 jeux pour voir où tu en es dans chaque catégorie.'
-    : run ? `Ton bilan t’attend : ${run.idx} jeu${run.idx > 1 ? 'x' : ''} sur ${BILAN_IDS.length} déjà faits. On termine ?`
-    : expired ? `Ton bilan commencé il y a plus de 7 jours a expiré. On en recommence un tout neuf ?`
-    : lastB && ageB >= 1 ? `Ton dernier bilan date ${ageB === 1 ? 'd’hier' : `de ${ageB} jours`} : ${lastB.global}/100. On en refait un pour voir l’évolution ?`
-    : lastB ? `Bilan du jour fait : ${lastB.global}/100 ✔ ${streakMsg || 'Reviens demain pour voir ton évolution.'}`
-    : streakMsg || 'Fais ton premier grand bilan : je t’explique les règles avant chaque jeu.';
-  const stars = GAMES.map(g => { const b = bestOf(g.id); return b < 0 ? 0 : starsOf(b); }), tot = stars.reduce((a, b) => a + b, 0);
-  const myst = GAMES.find(g => g.id === 'mystere');
-  app.innerHTML = `<div class="screen home h2">
-   <div class="home-sky" aria-hidden="true">${HOME_ART}</div>
-   <header class="hh"><div><div class="wordmark">Mind<b>Sprint</b></div><div class="slogan">Muscle tes méninges en t’amusant !</div><button class="prof-chip" id="pchip" aria-label="Profil : ${prof().name}. Changer">${prof().icon} ${prof().name} <span class="pc-ch">· changer</span></button></div>
-     <div class="hh-r"><button class="iconbtn" id="help" aria-label="Comment jouer ?">?</button><button class="iconbtn" id="set" aria-label="Réglages">⚙</button></div></header>
-   <div class="hello"><div class="bubble">${bubble}</div>${MECHE}</div>
-   <div class="home-sheet">
-   <section class="hs-play">
-     <button class="play-main" id="solo"><span class="pm-ic">${run ? '⏯' : '▶'}</span><span>${run ? `<b>Reprendre le bilan (${run.idx}/${BILAN_IDS.length})</b><small>Tu reprends au jeu ${run.idx + 1} · ${run.chrono ? '⏱ avec chrono' : '🌿 sans chrono'}</small>` : `<b>Le grand bilan</b><small>18 jeux · 6 catégories · ≈ 25 min (plus long la 1re fois) · ${settings.chrono ? '⏱ avec chrono' : '🌿 sans chrono'}</small>`}</span></button>
-     ${run ? '<button class="btn ghost restart-b" id="restart">Recommencer le bilan à zéro</button>' : ''}
-<button class="mode m-daily ${doneToday ? 'done' : ''}" id="daily"><span class="md-ic">📅</span><span><b>Défi du jour ${st.n ? `<em class="fire">🔥 ${st.n}</em>` : ''}${jk ? '<em class="fire joker" title="Joker de série : sauve ta série si tu rates un seul jour" aria-label="1 joker de série disponible cette semaine">🛟</em>' : ''}</b><small>${doneToday ? `Fait aujourd’hui : ${daily.score}/100. Tu peux le rejouer pour t’entraîner (ta série ne change pas).` : '5 jeux, les mêmes pour tout le monde aujourd’hui. Joue chaque jour pour allonger ta série.'}${jk ? ' 🛟 Joker : 1 jour raté par semaine est pardonné.' : ''}</small></span></button>
-     <button class="play-feat" id="feat" style="--c:${myst.color}"><span class="pf-ic">${myst.icon}</span><span><em class="nw">À la une</em><b>${myst.name}</b><small>Une image se dévoile : devine-la avant les autres !</small></span><span class="pf-go">Jouer</span></button>
-   </section>
-   <section class="hs-sec">
-     <div class="sec-h"><h2>Choisis un jeu</h2><span class="small">${GAMES.length} jeux</span></div>
-     <div class="lvl-pick" role="group" aria-label="Niveau">${Object.entries(LEVELS).map(([k, v]) => `<button class="${k === lvl ? 'on' : ''}" data-l="${k}" aria-pressed="${k === lvl}" ${clampLevel(k) !== k ? 'disabled title="Pas dans ce profil"' : ''}>${v.name}</button>`).join('')}</div>
-     <div class="lvl-note"><p class="small">Niveau pour jouer librement (entraînement). Le grand bilan, lui, règle un niveau par catégorie${settings.autoLevel ? ' selon tes résultats' : ''}.</p>${chronoSwitch('chr')}</div>
-     ${GROUPS.map(([k, t, f]) => `<h3 class="grp">${t}</h3><div class="glist">${GAMES.filter(f).map(g => gameRow(g, lvl)).join('')}</div>`).join('')}
-   </section>
-   <section class="hs-sec">
-     <div class="sec-h"><h2>Autres façons de jouer</h2></div>
-     <div class="modes">
-       <button class="mode m-duel" id="duel"><span class="md-ic">🤖</span><span><b>Duel contre Mèche</b><small>Toi contre l’ordinateur sur un jeu de vitesse : le premier qui marque le plus gagne.</small></span></button>
-       <button class="mode m-theme" id="theme"><span class="md-ic">🎯</span><span><b>Parcours thématique</b><small>Mémoire, logique, calcul ou réflexes : 5 jeux pour travailler une compétence.</small></span></button>
-       <button class="mode m-fam" id="fam"><span class="md-ic">👨‍👩‍👧‍👦</span><span><b>En famille</b><small>2 à 4 joueurs sur le même téléphone, chacun son tour, podium à la fin.</small></span></button>
-       <button class="mode m-turbo" id="turbo"><span class="md-ic">🚀</span><span><b>Mode turbo</b><small>Un jeu qui accélère sans arrêt : tiens le plus longtemps possible.</small></span></button>
-       <button class="mode m-prog" id="prog"><span class="md-ic">📈</span><span><b>Mes progrès</b><small>${lastB ? `Dernier bilan : ${lastB.global}/100 · ` : ''}ton tableau de bord bilan après bilan, records et badges.</small></span></button>
-     </div>
-   </section>
-   ${mine.length >= 2 ? `<button class="mini-chart" id="mchart" aria-label="Voir Mes progrès">${sparkline(mine.slice(-12).map(b => b.global))}<span>Tes ${Math.min(12, mine.length)} derniers bilans</span></button>` : ''}
-   ${deferredInstall ? `<button class="mode" id="inst"><span class="md-ic">📲</span><span><b>Installer l’app</b><small>Sur l’écran d’accueil, même sans connexion.</small></span></button>` : ''}
-   <p class="small foot">${tot} étoile${tot > 1 ? 's' : ''} sur ${GAMES.length * 3}<br>Un bilan par semaine, et tu vois tes progrès.<br>Gratuit · sans pub · sans compte · tes données restent dans ton téléphone</p>
-   </div>
-  </div>`;
-  store.set('seen', true);
-  const playOne = id => { const g = GAMES.find(x => x.id === id); S = { mode: 'train', level: settings.level, seed: newSeed(), games: [g], idx: 0, scores: {}, details: {} }; intro(); };
-  $$('.grow').forEach(b => b.addEventListener('click', () => playOne(b.dataset.id)));
-  $$('.lvl-pick button').forEach(b => b.addEventListener('click', () => { settings.level = b.dataset.l; saveSettings(); const y = window.scrollY; home(); window.scrollTo(0, y); }));
-  on('#feat', 'click', () => playOne('mystere'));
-  on('#help', 'click', helpSheet);
-  on('#set', 'click', settingsSheet);
-  on('#daily', 'click', startDaily);
-  on('#solo', 'click', () => { if (bilanRun()) resumeBilan(); else bilanSheet(); });
-  on('#restart', 'click', e => { const b = e.currentTarget; if (b.dataset.armed) { store.set('bilanRun', null); home(); } else { b.dataset.armed = '1'; b.textContent = 'Sûr ? Touche encore : les jeux déjà faits seront perdus'; } });
-  on('#mchart', 'click', progress);
-  on('#pchip', 'click', () => profileSheet(false));
-  on('#chr', 'click', () => { settings.chrono = !settings.chrono; saveSettings(); const y = window.scrollY; home(); window.scrollTo(0, y); });
-  on('#duel', 'click', duelSetup);
-  on('#fam', 'click', () => familySetup());
-  on('#theme', 'click', themeSheet);
-  on('#turbo', 'click', turboPick);
-  on('#prog', 'click', progress);
-  on('#inst', 'click', async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { } deferredInstall = null; home(); });
-  if (first) setTimeout(helpSheet, 400);
-}
+/* L'accueil est l'onglet « Aujourd'hui » (voir suivi.js) */
+function home() { Clock.reset(); S = null; goTab('today'); }
 function helpSheet() {
   sheet(`<h2>Comment jouer ?</h2>
     <ol class="howto">
-      <li><b>Le grand bilan :</b> 18 jeux, toujours les mêmes et dans le même ordre, 3 par catégorie : 🧮 calcul mental, 🧩 logique (avec les énigmes), 🔎 raisonnement, 👁️ observation, 🧠 mémoire et ⚡ rapidité. Compte 20 à 25 minutes.</li>
-      <li><b>Pause quand tu veux :</b> le bilan est gardé après chaque jeu. Tu le reprends depuis l’accueil pendant 7 jours.</li>
-      <li><b>À la fin,</b> ton tableau de bord montre un score sur 100 pour chaque catégorie, ton score global, ton point fort et la comparaison avec ton bilan d’avant.</li>
-      <li><b>Mes progrès</b> ne compte que les grands bilans : comme ce sont les mêmes jeux, tu peux vraiment comparer. Les autres modes gardent leurs records et badges, mais ne changent pas ta courbe.</li>
-      <li><b>Le niveau</b> de chaque catégorie s’ajuste avec tes bilans : 2 bilans d’affilée à 78 ou plus, il monte ; 2 bilans d’affilée sous 42, il baisse. Tu peux le figer dans les réglages ⚙.</li>
-      <li><b>Avant chaque jeu,</b> Mèche explique la règle avec un exemple, et tu peux faire un <em>essai sans chrono</em>. Une fois compris, on passe directement au jeu.</li>
-      <li><b>Pour varier :</b> défi du jour (garde ta série 🔥), entraînement libre dans la liste, parcours thématique, duel, turbo et partie en famille.</li>
+      <li><b>Chaque jour, ta séance (≤ 5 min) :</b> 🧠 l’énigme du jour, ⚡ le défi éclair (3 jeux courts) et 💡 « Le savais-tu ? », une question de culture pour le plaisir (elle ne compte pas). Les 3 faits → ta série 🔥 avance.</li>
+      <li><b>Le record à battre :</b> avant chaque jeu, tu vois ton record et ton dernier score ; pendant la partie, 👻 montre où tu en étais à la même seconde lors de ton record.</li>
+      <li><b>Ta semaine :</b> le diagramme montre ton score du défi éclair jour par jour, la semaine d’avant en pointillés et ton record en vert.</li>
+      <li><b>Les bilans :</b> 7 catégories (⚡ rapidité, 👁️ observation, 🧠 mémoire, 🧮 calcul, 🔎 raisonnement, 🧩 logique et souplesse, 📚 culture générale). Le <b>bilan express</b> (7 jeux, ≈ 8 min) chaque semaine, le <b>bilan complet</b> (21 jeux, ≈ 25 min) chaque mois. Toujours les mêmes jeux, pour pouvoir comparer.</li>
+      <li><b>Le niveau</b> de chaque catégorie s’ajuste avec tes bilans : 2 bilans d’affilée à 78 ou plus, il monte ; 2 bilans d’affilée sous 42, il baisse.</li>
+      <li><b>Avant chaque jeu,</b> Mèche explique la règle avec un exemple, et tu peux faire un <em>essai sans chrono</em>.</li>
+      <li>Pour le plaisir et la curiosité, pas un test médical.</li>
     </ol>
     <button class="btn" id="ok">Compris !</button>`, (root, close) => { on('#ok', 'click', close, root); root.addEventListener('click', e => { if (e.target === root) close(); }); });
 }
@@ -312,14 +258,15 @@ function settingsSheet() {
   const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   sheet(`
     <h2>Réglages</h2>
-    ${sw('sound', 'Sons', 'Petits bips de réussite et d’erreur')}
+    ${sw('sound', 'Sons', 'Petits sons de réussite et d’erreur, un son par phare')}
     ${sw('haptic', 'Vibrations', 'Sur les téléphones qui le permettent')}
     <div class="toggle"><span><b>Profil de joueur</b><br><span class="small muted">${prof().icon} ${prof().name} · ${prof().sub}</span></span><button class="chip" id="chp">Changer</button></div>
     ${sw('chrono', 'Contre la montre', 'Sinon : pas de chrono affiché, tu joues à ton rythme')}
-    ${sw('autoLevel', 'Niveau automatique', 'Après chaque grand bilan, chaque catégorie monte ou baisse selon ton score. Sinon : niveau fixe pour tout.')}
+    ${sw('autoLevel', 'Niveau automatique', 'Après chaque bilan, chaque catégorie peut monter ou baisser selon tes scores. Sinon : niveau fixe pour tout.')}
     ${sw('moreTime', 'Encore plus de temps', '+50 % sur tous les temps d’affichage et de réponse')}
     <div class="toggle"><b>Thème</b><span class="chips" id="th">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button class="chip ${settings.theme === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</span></div>
     <p class="small muted" style="margin-top:14px">${iOS ? 'Pour installer l’app sur iPhone : touche « Partager », puis « Sur l’écran d’accueil ».' : 'Pour installer l’app : menu du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».'}</p>
+    <div class="toggle"><span><b>🔔 Rappel quotidien</b><br><span class="small muted">${remindHint()}</span></span><button class="chip" id="rem">Choisir</button></div>
     <div class="toggle bk-row"><span><b>Ma progression</b><br><span class="small muted">Elle reste dans ce téléphone. Garde une copie pour ne rien perdre.</span></span></div>
     <button class="btn secondary" id="bksave" style="margin-top:10px">💾 Sauvegarder ma progression</button>
     <button class="btn secondary" id="bkload" style="margin-top:10px">📥 Restaurer une sauvegarde</button>
@@ -336,8 +283,9 @@ function settingsSheet() {
     on('#chp', 'click', () => { close(); profileSheet(false); }, root);
     on('#bksave', 'click', () => { close(); backupSheet(); }, root);
     on('#bkload', 'click', () => { close(); restoreSheet(); }, root);
-    on('#ok', 'click', () => { close(); home(); }, root);
-    root.addEventListener('click', e => { if (e.target === root) { close(); home(); } });
+    on('#rem', 'click', () => { close(); reminderSheet(); }, root);
+    on('#ok', 'click', () => { close(); refreshTab(); }, root);
+    root.addEventListener('click', e => { if (e.target === root) { close(); refreshTab(); } });
   });
 }
 
@@ -379,15 +327,15 @@ function intro() {
   Clock.reset(); window.scrollTo(0, 0); syncLevel();
   const g = S.games[S.idx], lvl = S.level, pl = currentPlayer(), T = TUTOS[g.id];
   const bil = S.mode === 'bilan';
-  const rec = !['family', 'duel', 'turbo'].includes(S.mode) ? store.get(recKey(g.id, lvl), null) : S.mode === 'turbo' ? store.get('turbo:' + g.id, null) : null;
-  const step = S.games.length > 1 ? `${bil ? 'Jeu' : 'Épreuve'} ${S.idx + 1} sur ${S.games.length}` : '';
+  const step = S.games.length > 1 ? `${bil ? 'Jeu' : S.mode === 'eclair' ? 'Défi éclair' : 'Épreuve'} ${S.idx + 1} sur ${S.games.length}` : '';
   const done = store.get(tutoKey(g), false);
   app.innerHTML = `<div class="screen play">${scene(g.id)}
     <div class="topbar"><button class="iconbtn" id="x" aria-label="Quitter">✕</button>${step ? `<span class="plaque small" style="margin-left:auto">${step}</span>` : ''}${pl ? `<span class="plaque small" style="${step ? '' : 'margin-left:auto'}">${esc(pl.name)}</span>` : ''}</div>
     <div class="postcard short">${SCENES[g.id]}<div class="tag"><span class="ic">${g.icon}</span><div><h1>${g.name}</h1><span class="small">${T.but}</span></div></div></div>
+    ${beatHTML(g, lvl)}
     <div class="coach">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}<div class="bubble">${rulesHTML(g, lvl)}</div></div>
     ${exampleHTML(g, lvl)}
-    <div class="chips" style="margin-top:10px">${catPill(g.cat, g.axis)}<span class="pill">⏱ ${g.info(lvl)}</span><span class="pill">${gauge(LEVELS[lvl].g)} ${LEVELS[lvl].name}</span>${rec != null ? `<span class="pill">🏆 ${rec}</span>` : ''}</div>
+    <div class="chips" style="margin-top:10px">${catPill(g.cat, g.axis)}<span class="pill">⏱ ${g.info(lvl)}</span><span class="pill">${gauge(LEVELS[lvl].g)} ${LEVELS[lvl].name}</span></div>
     ${bil ? `<p class="small bil-note">${S.chrono ? '⏱ Bilan contre la montre' : '🌿 Bilan sans chrono'} · le réglage reste le même jusqu’à la fin du bilan.</p>` : !['duel', 'turbo', 'family'].includes(S.mode) ? chronoSwitch() : ''}
     <div class="spacer"></div>
     ${done ? `<button class="btn go" id="go">On y va !</button><button class="btn secondary" id="try">Refaire l’essai</button>`
@@ -445,6 +393,7 @@ function play(g, practice) {
   Clock.reset();
   app.innerHTML = `<div class="screen play">${scene(g.id)}<div class="hud"><button class="iconbtn" id="x" aria-label="Pause">⏸</button>
     ${MECHE.replace('class="mascot"', 'class="mascot" id="hm"')}<span class="gn">${g.name}</span>
+    <span class="ghost" id="ghost" hidden><span aria-hidden="true">👻</span><b id="ghv">0</b><small>record</small></span>
     <span class="buoy" id="buoy"><span id="sc" aria-live="polite">0</span></span></div>
     <div class="fuse" id="fuse"><div class="track"><div class="fill" id="fill"></div></div><span class="secs" id="secs"></span></div>
     ${practice ? '<div class="practice-pill">Essai · ne compte pas</div>' : ''}
@@ -459,13 +408,27 @@ function play(g, practice) {
   if (noChrono) fuse.classList.add('nochrono');
   Clock.start();
   const rng = makeRng(hashStr(S.seed + ':' + g.id + ':' + S.level + (practice ? ':essai' : '')));
-  let goods = 0, lastInput = 0, tipT = null, nOk = 0, nKo = 0;
+  let goods = 0, lastInput = 0, tipT = null, nOk = 0, nKo = 0, sessSec = null;
   const say = (txt, ms = 2600) => { tip.textContent = txt; tip.classList.add('show'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('show'), ms); };
   if (practice) {
     stage.addEventListener('pointerdown', () => { lastInput = Clock.t; $$('.hint', stage).forEach(e => e.classList.remove('hint')); }, true);
     Clock.tick(t => { if (t - lastInput > 5000) { const h = $('[data-ok]', stage); if (h && !h.classList.contains('hint')) { h.classList.add('hint'); say('Indice : c’est celui qui clignote.'); } } });
     fuse.style.visibility = 'hidden';
   }
+  /* Fantôme du record : où tu en étais à la même seconde lors de ta meilleure partie */
+  const ghostOn = !practice && !['family', 'duel', 'turbo'].includes(S.mode);
+  const ghost = ghostOn ? store.get(traceKey(g.id, S.level), null) : null;
+  let rawNow = 0, nearSaid = false; const trace = [], rts = [];
+  if (ghostOn) Clock.tick(t => {
+    const sec = Math.floor(t / 1000);
+    while (trace.length <= sec && trace.length < 120) trace.push(rawNow);
+    if (ghost && ghost.v && ghost.v.length && Math.max(...ghost.v) > 0) {
+      const gv = ghost.v[Math.min(ghost.v.length - 1, Math.floor(sec / (ghost.k || 1)))], el = $('#ghost');
+      if (el) { el.hidden = false; $('#ghv').textContent = gv; el.classList.toggle('ahead', rawNow > gv); el.setAttribute('aria-label', `Ton record à ce moment : ${gv}`); }
+      const fin = ghost.v[ghost.v.length - 1], d = fin - rawNow;
+      if (!nearSaid && d > 0 && d <= 2 && rawNow > 0) { nearSaid = true; say(`Plus que ${d} pour égaler ton record !`, 2400); }
+    }
+  });
   let lastCount = 0;
   if (S.mode === 'duel' && !practice) {
     S.duelMe = 0; S.duelBot = 0; S.duelGood = 0; S.duelBad = 0;
@@ -485,10 +448,18 @@ function play(g, practice) {
     now: () => Clock.t,
     beep: f => { if (settings.sound) beep(f, .1); },
     ok: el => { $$('[data-ok]', stage).forEach(e => { if (e !== el) { delete e.dataset.ok; e.classList.remove('hint'); } }); if (el) { el.dataset.ok = '1'; lastInput = Math.max(lastInput, Clock.t - 1500); if (practice && (g.id === 'lanterne' || g.id === 'bateaux')) { el.classList.add('hint'); say(g.id === 'lanterne' ? 'Elle brille : touche !' : 'Un bateau : touche l’eau !', 1200); } } },
-    score: v => { sc.textContent = v; fx($('#buoy'), 'bump'); const n = parseInt(v, 10);  },
+    score: v => { sc.textContent = v; fx($('#buoy'), 'bump'); const n = parseInt(v, 10); if (!isNaN(n)) rawNow = n; },
+    /* défi éclair : jeux raccourcis (20 s) ; c.n(N) : moitié moins d'essais */
+    secs: n => { const v = (S.mode === 'eclair' && !practice ? 20 : n); sessSec = v; return v; },
+    kOf: n => (S.mode === 'eclair' && !practice ? 20 / n : 1),
+    n: N => (S.mode === 'eclair' && !practice ? Math.ceil(N / 2) : N),
+    /* temps de réaction (ms réelles, corrigées de la vitesse du profil) */
+    rt: ms => { if (!practice && ms > 80 && ms < 5000) rts.push(ms / (Clock.rate || 1)); },
+    meta: o => { if (!practice) { S.meta = S.meta || {}; S.meta[g.id] = o; } },
     progress: r => { fuse.classList.remove('urgent'); fill.style.width = (Math.max(0, Math.min(1, r)) * 100) + '%'; secs.textContent = ''; },
     timer(sec, onEnd) {
-      if (practice || (noChrono && sec < 30)) return () => { };
+      /* sans chrono : on supprime les limites par question, mais la durée d'une partie chronométrée (≥ 30 s, ou 20 s en défi éclair) reste, cachée */
+      if (practice || (noChrono && sec < 30 && sec !== sessSec)) return () => { };
       const total = c.tm(sec * 1000), st = Clock.t; let fired = false, lastS = null;
       if (noChrono) { const off2 = Clock.tick(t => { if (!fired && t - st >= total) { fired = true; off2(); onEnd(); } }); return () => { if (!fired) { fired = true; off2(); } }; }
       fuse.classList.remove('urgent');
@@ -526,6 +497,8 @@ function play(g, practice) {
       const acc = nOk + nKo ? nOk / (nOk + nKo) : 1;
       if (nKo > 4 && acc < 0.6) { sc *= Math.max(0, Math.min(1, (acc - 0.3) / 0.3)); detail = (detail ? detail + ' · ' : '') + `précision ${Math.round(acc * 100)} %`; }
       const score = skipped ? 0 : Math.round(sc);
+      S.rts = S.rts || {}; S.rts[g.id] = skipped ? null : rtStats(rts);
+      S.lastTrace = ghostOn && !skipped ? trace.concat([rawNow]) : null;
       gameEnd(g, score, detail, !!skipped);
     }
   };
@@ -550,15 +523,13 @@ function gameEnd(g, score, detail, skipped) {
   if (S.mode === 'duel') return duelEnd(g, score, detail);
   if (S.mode === 'bilan') { if (skipped) S.skipped = [...new Set([...(S.skipped || []), g.id])]; else S.skipped = (S.skipped || []).filter(x => x !== g.id); S.idx++; saveRun(); }
   /* Épreuve passée ou défi rejoué : rien n'est enregistré (ni historique, ni record) */
-  const counts = !skipped && !(S.mode === 'daily' && S.replay);
-  if (counts && !['family', 'duel', 'turbo'].includes(S.mode)) { const gh = store.get('gh', {}); (gh[g.id] = gh[g.id] || []).push(score); gh[g.id] = gh[g.id].slice(-30); store.set('gh', gh); }
+  const counts = !skipped && !S.replay;
+  if (counts && !['family', 'duel', 'turbo'].includes(S.mode)) { const gh = store.get('gh', {}); (gh[g.id] = gh[g.id] || []).push(score); gh[g.id] = gh[g.id].slice(-30); store.set('gh', gh); logPlay(g, score); }
   if (S.mode === 'turbo' && counts) { const pv = store.get('turbo:' + g.id, null); if (pv == null || score > pv) store.set('turbo:' + g.id, score); if (score >= 70) award('turbo70'); }
   if (S.mode === 'bilan') return bilanStep(g, score, detail, skipped);
-  let prev = null, rec = false;
+  let prev = null, rec = false, info = null;
   if (counts && !['family', 'turbo'].includes(S.mode)) {
-    prev = store.get(recKey(g.id, S.level), null);
-    rec = prev == null || score > prev;
-    if (rec) store.set(recKey(g.id, S.level), score);
+    info = saveRecord(g, S.level, score); prev = info.prev; rec = info.rec;
     checkCollectionBadges();
   }
   const last = S.idx >= S.games.length - 1;
@@ -570,7 +541,7 @@ function gameEnd(g, score, detail, skipped) {
     ${pl ? `<p class="muted" style="margin:0">${esc(pl.name)}</p>` : ''}
     ${starsHTML(n, true)}<div class="bigscore" id="bs">0<small> / 100</small></div>
     <p class="muted">${esc(detail)}</p>
-    ${rec && prev != null ? `<div class="recband">🏆 Nouveau record ! (avant : ${prev})</div>` : ''}
+    ${info ? beatAfterHTML(score, info) : ''}
     <p style="font-weight:500;margin-top:10px">${next ? `Encore ${next - score} point${next - score > 1 ? 's' : ''} pour la ${n === 0 ? '1<sup>re</sup>' : (n + 1) + '<sup>e</sup>'} étoile.` : 'Trois étoiles : le maximum !'} ${phrase(score)}</p>
     ${prog}</div>
     <div class="spacer"></div><div id="acts" style="margin-top:16px"></div></div>`;
@@ -581,7 +552,10 @@ function gameEnd(g, score, detail, skipped) {
     acts.innerHTML = `<button class="btn go" id="again">Rejouer</button><button class="btn secondary" id="other">Autres épreuves</button>`;
     on('#again', 'click', () => { S.seed = newSeed(); S.scores = {}; intro(); });
     on('#other', 'click', home);
-  } else if (S.mode === 'solo' || S.mode === 'daily') {
+  } else if (S.mode === 'eclair') {
+    acts.innerHTML = `<button class="btn go" id="nx">${last ? 'Voir mon défi éclair' : `Jeu suivant (${S.idx + 2}/${S.games.length})`}</button>`;
+    on('#nx', 'click', () => { if (last) eclairFinal(); else { S.idx++; intro(); } });
+  } else if (S.mode === 'solo') {
     acts.innerHTML = `<button class="btn go" id="nx">${last ? 'Voir mon résultat' : 'Épreuve suivante'}</button>`;
     on('#nx', 'click', () => { if (last) soloFinal(); else { S.idx++; intro(); } });
   } else {
@@ -626,7 +600,7 @@ function soloFinal() {
     ${dailyMsg ? `<p class="streakline">${dailyMsg}</p>` : ''}
     ${jokerMsg ? `<div class="coach joker-msg">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}<div class="bubble">${jokerMsg}</div></div>` : ''}
     <p class="muted small">${nxt ? `Encore ${nxt[0] - total} point${nxt[0] - total > 1 ? 's' : ''} pour ${nxt[1]}.` : 'Le sommet de l’archipel !'} ${pf.label}.${nextLvl}</p>
-    <p class="small muted">Cette partie ne change pas ta courbe de progrès : seul le grand bilan compte.</p>
+    <p class="small muted">Cette partie compte dans tes records et ta semaine, pas dans tes bilans.</p>
     <div class="split"><div class="sp">⚡ Rapidité<b>${pf.sp}</b></div><div class="lo">⚙ Logique<b>${pf.lo}</b></div></div>
     <div class="isles">${S.games.map(g => { const s = S.scores[g.id] || 0; return `<span class="isle-w" title="${g.name} : ${s}/100"><span class="isle" aria-hidden="true">${g.icon}<em>${'★'.repeat(starsOf(s)) || s}</em></span><small>${g.short || g.name}</small><span class="sr">${g.name} : ${s} sur 100</span></span>`; }).join('')}</div></div>
     ${S.mode === 'daily' ? '<button class="btn accent share-btn" id="share" style="margin-top:16px">📤 Partager mon score</button>' : ''}
@@ -816,13 +790,16 @@ function markDaily(score) {
   return { ...st, joker };
 }
 const BADGES = [
-  ['bilan1', '📊', 'Premier bilan', 'Terminer un grand bilan'],
-  ['bilan10', '🗺️', 'Dix bilans', 'Terminer 10 grands bilans'],
-  ['premier-defi', '🌅', 'Premier défi', 'Réussir un défi du jour'],
-  ['serie3', '🔥', 'Série de 3', 'Jouer le défi 3 jours d’affilée'],
+  ['bilan1', '📊', 'Premier bilan', 'Terminer un bilan'],
+  ['complet1', '🧭', 'Grand tour', 'Terminer un bilan complet (21 jeux)'],
+  ['bilan10', '🗺️', 'Dix bilans', 'Terminer 10 bilans'],
+  ['premier-defi', '🌅', 'Première séance', 'Finir une séance du jour (3 sur 3)'],
+  ['serie3', '🔥', 'Série de 3', '3 séances d’affilée'],
   ['serie7', '🔥', 'Semaine de feu', '7 jours d’affilée'],
   ['serie30', '🏅', 'Marathon', '30 jours d’affilée'],
-  ['score80', '🥇', 'Phare d’or', '80 ou plus au défi du jour'],
+  ['score80', '🥇', 'Phare d’or', '80 ou plus au défi éclair'],
+  ['coffre', '🎁', 'Coffre de la semaine', 'Remplir les 3 objectifs d’une semaine'],
+  ['record5', '🏆', 'Briseur de records', 'Battre 5 records en une semaine'],
   ['etoiles5', '⭐', 'Collection', '3 étoiles sur 5 épreuves'],
   ['explorateur', '🧭', 'Explorateur', 'Jouer toutes les épreuves'],
   ['duel', '🤖', 'Premier duel', 'Battre Mèche une fois'],
@@ -849,21 +826,6 @@ function sparkline(vals, w = 300, h = 70, lo = 0, hi = 100) {
   const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="Évolution des derniers scores"><polyline points="${pts}" fill="none" stroke="var(--chart-a)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>${vals.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === vals.length - 1 ? 6 : 3.5}" fill="${i === vals.length - 1 ? 'var(--chart-end)' : 'var(--chart-dot)'}"/>`).join('')}</svg>`;
 }
-function dailyGames() {
-  const r = makeRng(hashStr('jour:' + today()));
-  const sp = r.shuffle(GAMES.filter(g => g.cat === 'speed')), lo = r.shuffle(GAMES.filter(g => g.cat === 'logic'));
-  const num = ['gue', 'bulles', 'suites', 'boutique'];
-  const pick = [sp[0], lo[0]];
-  for (const g of sp.slice(1)) if (pick.length < 3 && pairOk(pick, g)) pick.push(g);
-  for (const g of lo.slice(1)) if (pick.length < 4 && pairOk(pick, g)) pick.push(g);
-  const extra = r.shuffle(GAMES.filter(g => num.includes(g.id) && !pick.includes(g) && pairOk(pick, g)))[0];
-  return [...pick, extra];
-}
-function startDaily() {
-  const d = store.get('daily', {}), replay = d.d === today();
-  S = { mode: 'daily', level: settings.level, baseLevel: clampLevel(settings.level), levels: curLevels(), seed: hashStr('jour:' + today()), games: dailyGames(), idx: 0, scores: {}, details: {}, replay };
-  intro();
-}
 /* Parcours thématique : 5 jeux de la compétence choisie, complétés par des jeux proches */
 function themeGames(r, k, n = 5) {
   const T = THEMES[k], out = [];
@@ -889,69 +851,85 @@ function startTheme(k, level, games) {
   intro();
 }
 /* =========================================================
-   LE GRAND BILAN : 18 jeux fixes, 6 catégories × 3, toujours dans le même ordre
+   LES BILANS : express (7 jeux) ou complet (21 jeux), 7 catégories, toujours les mêmes jeux dans le même ordre
    ========================================================= */
 const BILAN_TTL = 7 * 864e5;
 const fmtD = d => { const [y, m, j] = String(d).split('-'); return `${j}/${m}`; };
-const bilanGames = () => BILAN_IDS.map(id => GAMES.find(g => g.id === id));
+const bilanGames = fmt => BILAN_FMT[fmt || 'complet'].ids.map(id => GAMES.find(g => g.id === id));
 const myProfile = () => settings.profile || 'classic';
-function myBilans() { return store.get('bilans', []).filter(b => b && b.profile === myProfile() && b.axes); }
-function rawRun() { const r = store.get('bilanRun', null); return r && r.profile === myProfile() && r.idx < BILAN_IDS.length ? r : null; }
+/* bilans v7 seulement (les anciens bilans à 18 jeux sont archivés dans « bilans6 ») */
+function myBilans() { return store.get('bilans', []).filter(b => b && b.v === 7 && b.profile === myProfile() && b.axes); }
+function rawRun() { const r = store.get('bilanRun', null); return r && r.v === 7 && r.profile === myProfile() && r.idx < bilanGames(r.fmt).length ? r : null; }
 function bilanRun() { const r = rawRun(); return r && Date.now() - r.t < BILAN_TTL ? r : null; }
 function bilanExpired() { const r = rawRun(); return !!r && Date.now() - r.t >= BILAN_TTL; }
 function saveRun() {
-  store.set('bilanRun', { v: 1, t: S.start, profile: S.profile, seed: S.seed, idx: S.idx, scores: S.scores, details: S.details, skipped: S.skipped || [], levels: S.levels, chrono: S.chrono, moreTime: S.moreTime });
+  store.set('bilanRun', { v: 7, fmt: S.fmt, t: S.start, profile: S.profile, seed: S.seed, idx: S.idx, scores: S.scores, details: S.details, skipped: S.skipped || [], levels: S.levels, chrono: S.chrono, moreTime: S.moreTime, rts: S.rts || {}, meta: S.meta || {} });
 }
-function axisAvg(scores, a) { return Math.round(AXES[a].games.reduce((s, id) => s + (scores[id] || 0), 0) / AXES[a].games.length); }
+/* Score d'une catégorie = moyenne des jeux JOUÉS de la catégorie (un jeu passé ne compte pas 0 : la catégorie est marquée « incomplète ») */
+function axisScore(scores, a, fmt, skipped) {
+  const ids = AXES[a].games.filter(id => BILAN_FMT[fmt].ids.includes(id)), played = ids.filter(id => !(skipped || []).includes(id));
+  if (!played.length) return null;
+  return Math.round(played.reduce((s, id) => s + (scores[id] || 0), 0) / played.length);
+}
 function levelsLine(levels) { return AX_ORDER.map(a => `<span class="lv-it">${AXES[a].icon} ${gauge(LEVELS[levels[a]].g)}<span class="sr">${AXES[a].name} : ${LEVELS[levels[a]].name}</span></span>`).join(''); }
+const lastOfFmt = fmt => myBilans().filter(b => b.fmt === fmt).pop() || null;
 
-function bilanSheet() {
+function bilanSheet(fmt0) {
   const exp = bilanExpired(), lv = curLevels();
-  const render = () => `<h2>Le grand bilan</h2>
-    <p class="small muted" style="margin:-4px 0 10px">18 jeux, toujours les mêmes et dans le même ordre, pour comparer d’un bilan à l’autre. Compte <b>20 à 25 minutes</b>. Tu peux faire une pause après chaque jeu.</p>
+  let fmt = fmt0 || suggestFmt();
+  const render = () => { const F = BILAN_FMT[fmt], lastE = lastOfFmt('express'), lastC = lastOfFmt('complet');
+    return `<h2>Mon bilan</h2>
+    <div class="fmt-pick" role="radiogroup" aria-label="Format du bilan">${['express', 'complet'].map(k => { const B = BILAN_FMT[k], l = k === 'express' ? lastE : lastC; return `<button class="fmt ${k === fmt ? 'on' : ''}" data-f="${k}" role="radio" aria-checked="${k === fmt}"><b>${B.icon} ${B.name}</b><small>${B.ids.length} jeux · ${B.mins} · ${B.every}</small><small class="fmt-last">${l ? `Dernier : ${fmtD(l.d)} · ${l.global}/100` : 'Jamais fait'}</small></button>`; }).join('')}</div>
     ${exp ? '<p class="small bil-warn">Ton bilan commencé il y a plus de 7 jours a expiré : on repart de zéro.</p>' : ''}
-    <ul class="bil-cats">${AX_ORDER.map(a => `<li><span class="bc-ic" aria-hidden="true">${AXES[a].icon}</span><span><b>${AXES[a].name}</b><small>${AXES[a].games.map(id => GAMES.find(g => g.id === id).short).join(' · ')}</small></span><span class="bc-lv">${gauge(LEVELS[lv[a]].g)}<small>${LEVELS[lv[a]].name}</small></span></li>`).join('')}</ul>
-    <p class="small muted" style="margin:8px 2px 0">${settings.autoLevel ? 'Chaque catégorie a son niveau, qui évolue après chaque bilan.' : 'Niveau fixe pour toutes les catégories (réglages ⚙).'} Profil ${prof().icon} ${prof().name}.</p>
+    <ul class="bil-cats">${AX_ORDER.map(a => `<li><span class="bc-ic" aria-hidden="true">${AXES[a].icon}</span><span><b>${AXES[a].name}</b><small>${AXES[a].games.filter(id => F.ids.includes(id)).map(id => GAMES.find(g => g.id === id).short).join(' · ')}</small></span><span class="bc-lv">${gauge(LEVELS[lv[a]].g)}<small>${LEVELS[lv[a]].name}</small></span></li>`).join('')}</ul>
+    <p class="small muted" style="margin:8px 2px 0">Toujours les mêmes jeux, dans le même ordre : tu te compares à toi-même. ${settings.autoLevel ? 'Chaque catégorie a son niveau, qui évolue avec tes bilans.' : 'Niveau fixe pour toutes les catégories (réglages ⚙).'}</p>
     ${chronoSwitch()}
-    <button class="btn go" id="go" style="margin-top:16px">C’est parti</button><button class="btn ghost" id="cancel">Annuler</button>`;
+    <button class="btn go" id="go" style="margin-top:16px">Commencer le ${F.name.toLowerCase()}</button><button class="btn ghost" id="cancel">Annuler</button>`; };
   sheet(render(), (root, close) => {
-    const bind = () => { bindChrono(root, () => { root.querySelector('.sheet').innerHTML = render(); bind(); }); on('#go', 'click', () => { close(); startBilan(); }, root); on('#cancel', 'click', close, root); };
+    const bind = () => {
+      bindChrono(root, () => { root.querySelector('.sheet').innerHTML = render(); bind(); });
+      $$('.fmt', root).forEach(b => b.addEventListener('click', () => { fmt = b.dataset.f; root.querySelector('.sheet').innerHTML = render(); bind(); }));
+      on('#go', 'click', () => { close(); startBilan(fmt); }, root); on('#cancel', 'click', close, root);
+    };
     bind(); root.addEventListener('click', e => { if (e.target === root) close(); });
   });
 }
-function startBilan() {
-  S = { mode: 'bilan', start: Date.now(), profile: myProfile(), seed: newSeed(), games: bilanGames(), idx: 0, scores: {}, details: {}, skipped: [], levels: curLevels(), chrono: !!settings.chrono, moreTime: !!settings.moreTime };
+function startBilan(fmt = 'express') {
+  S = { mode: 'bilan', fmt, start: Date.now(), profile: myProfile(), seed: newSeed(), games: bilanGames(fmt), idx: 0, scores: {}, details: {}, skipped: [], levels: curLevels(), chrono: !!settings.chrono, moreTime: !!settings.moreTime, rts: {}, meta: {} };
   saveRun(); bilanStep(null);
 }
 function resumeBilan() {
   const r = bilanRun(); if (!r) { bilanSheet(); return; }
-  S = { mode: 'bilan', start: r.t, profile: r.profile, seed: r.seed, games: bilanGames(), idx: r.idx, scores: r.scores || {}, details: r.details || {}, skipped: r.skipped || [], levels: r.levels, chrono: r.chrono, moreTime: r.moreTime };
+  S = { mode: 'bilan', fmt: r.fmt, start: r.t, profile: r.profile, seed: r.seed, games: bilanGames(r.fmt), idx: r.idx, scores: r.scores || {}, details: r.details || {}, skipped: r.skipped || [], levels: r.levels, chrono: r.chrono, moreTime: r.moreTime, rts: r.rts || {}, meta: r.meta || {} };
   bilanStep(null);
 }
-/* Écran entre deux jeux : score du jeu fini, avancée de la catégorie, jeu suivant */
+/* Écran entre deux jeux : score du jeu fini, record, jeu suivant */
 function bilanStep(g, score, detail, skipped) {
   Clock.reset(); window.scrollTo(0, 0);
   let prev = null, rec = false;
-  if (g && !skipped) { prev = store.get(recKey(g.id, S.level), null); rec = prev == null || score > prev; if (rec) store.set(recKey(g.id, S.level), score); checkCollectionBadges(); }
+  let info = null;
+  if (g && !skipped) { info = saveRecord(g, S.level, score); prev = info.prev; rec = info.rec; checkCollectionBadges(); }
+  if (g) saveRun();
   if (S.idx >= S.games.length) return bilanFinal();
-  const nx = S.games[S.idx], N = S.games.length;
+  const nx = S.games[S.idx], N = S.games.length, F = BILAN_FMT[S.fmt];
   syncLevel();
-  const ax = g && g.axis, k = ax ? AXES[ax].games.filter(id => S.games.findIndex(x => x.id === id) < S.idx).length : 0;
+  const ax = g && g.axis;
   const dots = `<div class="prog bil-prog" role="img" aria-label="${S.idx} jeux faits sur ${N}">${S.games.map((x, i) => `<i class="${i < S.idx ? 'd' : i === S.idx ? 'c' : ''}"></i>`).join('')}</div>`;
   const n = g ? starsOf(score) : 0, known = store.get(tutoKey(nx), false);
   app.innerHTML = `<div class="screen play result bil-step">${scene(nx.id)}
-    <div class="topbar"><button class="iconbtn" id="x" aria-label="Pause du bilan">✕</button><span class="plaque small" style="margin-left:auto">Grand bilan · ${S.idx}/${N}</span></div>
+    <div class="topbar"><button class="iconbtn" id="x" aria-label="Pause du bilan">✕</button><span class="plaque small" style="margin-left:auto">${F.name} · ${S.idx}/${N}</span></div>
     <div class="card">
-      ${g ? `<p class="bs-cat">${AXES[ax].icon} ${AXES[ax].name} : <b>${k}/3</b></p>
+      ${g ? `<p class="bs-cat">${AXES[ax].icon} ${AXES[ax].name}</p>
         <h2>${g.icon} ${g.name}</h2>
-        ${skipped ? '<p class="muted">Jeu passé : il compte 0 et ce bilan sera marqué « incomplet ».</p>' : `${starsHTML(n)}<div class="bigscore bs-score" id="bs">0<small> / 100</small></div><p class="muted small" style="margin:2px 0 0">${esc(detail || '')}</p>${rec && prev != null ? `<div class="recband">🏆 Nouveau record ! (avant : ${prev})</div>` : ''}`}`
-      : `<div class="coach bs-hi">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}<div class="bubble">${S.idx ? `On reprend où tu t’étais arrêté : ${S.idx} jeu${S.idx > 1 ? 'x' : ''} sur ${N} déjà faits.` : 'C’est parti pour 18 jeux, 3 par catégorie. Je t’explique chaque jeu la première fois.'}</div></div>`}
+        ${skipped ? '<p class="muted">Jeu passé : il ne compte pas, et sa catégorie sera marquée « incomplète ».</p>' : `${starsHTML(n)}<div class="bigscore bs-score" id="bs">0<small> / 100</small></div><p class="muted small" style="margin:2px 0 0">${esc(detail || '')}</p>${info ? beatAfterHTML(score, info) : ''}`}`
+      : `<div class="coach bs-hi">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}<div class="bubble">${S.idx ? `On reprend où tu t’étais arrêté : ${S.idx} jeu${S.idx > 1 ? 'x' : ''} sur ${N} déjà faits.` : `C’est parti pour ${N} jeux, ${S.fmt === 'complet' ? '3' : '1'} par catégorie. Je t’explique chaque jeu la première fois.`}</div></div>`}
       ${dots}
     </div>
     <div class="card bs-next" style="--c:${nx.color}">
       <p class="bs-lab">Jeu suivant · ${S.idx + 1}/${N}</p>
       <div class="bs-row"><span class="gr-ic" style="--c:${nx.color}">${nx.icon}</span><span class="gr-tx"><b>${nx.name}</b><small>${WHAT[nx.id]}</small></span></div>
       <div class="chips" style="margin-top:10px;justify-content:flex-start">${catPill(nx.cat, nx.axis)}<span class="pill">${gauge(LEVELS[S.level].g)} ${LEVELS[S.level].name}</span></div>
+      ${recLine(nx, S.level)}
       ${known ? '<p class="small muted" style="margin:8px 0 0">Tu connais déjà ce jeu : on passe directement à la partie.</p>' : ''}
     </div>
     <div class="spacer"></div>
@@ -962,98 +940,95 @@ function bilanStep(g, score, detail, skipped) {
   on('#x', 'click', pause); on('#pause', 'click', pause);
   on('#cont', 'click', () => { SFX('tap'); if (store.get(tutoKey(nx), false)) play(nx, false); else intro(); });
 }
-/* Score de chaque catégorie, niveaux qui évoluent, sauvegarde du bilan */
+/* Score de chaque catégorie, niveaux qui évoluent, check-up, sauvegarde */
 function bilanFinal() {
   Clock.reset();
-  const axes = Object.fromEntries(AX_ORDER.map(a => [a, axisAvg(S.scores, a)]));
-  const global = Math.round(AX_ORDER.reduce((s, a) => s + axes[a], 0) / AX_ORDER.length);
-  const incomplete = (S.skipped || []).length > 0;
-  const before = myBilans(), prevB = before[before.length - 1] || null;
+  const fmt = S.fmt, skipped = S.skipped || [];
+  const axes = {}, inc = {};
+  AX_ORDER.forEach(a => { axes[a] = axisScore(S.scores, a, fmt, skipped); const ids = AXES[a].games.filter(id => BILAN_FMT[fmt].ids.includes(id)); if (ids.some(id => skipped.includes(id))) inc[a] = true; });
+  const vals = AX_ORDER.map(a => axes[a]).filter(v => v != null);
+  const global = vals.length ? Math.round(vals.reduce((x, y) => x + y, 0) / vals.length) : 0;
+  const incomplete = skipped.length > 0;
+  const before = myBilans(), prevB = before.filter(b => !b.incomplete).pop() || null;
   const changes = [];
-  if (!incomplete && settings.autoLevel) {
+  if (settings.autoLevel && before.length + 1 > DISCOVERY) {
     const p = PROFILES[S.profile] || prof();
     initLevels();
     AX_ORDER.forEach(a => {
       const cur = S.levels[a], i = LV_ORDER.indexOf(cur);
       let nl = cur;
-      /* Il faut 2 bilans d'affilée au-dessus de 78 (ou sous 42) pour changer de niveau : moins de yo-yo */
-      const pv = prevB && !prevB.incomplete && prevB.levels[a] === cur ? prevB.axes[a] : null;
-      if (axes[a] >= 78 && pv != null && pv >= 78) nl = clampLevel(LV_ORDER[Math.min(2, i + 1)], p);
-      else if (axes[a] < 42 && pv != null && pv < 42) nl = clampLevel(LV_ORDER[Math.max(0, i - 1)], p);
+      /* 2 bilans d'affilée (express ou complet) au-dessus de 78, ou sous 42, sur la même catégorie au même niveau */
+      const pv = prevB && prevB.levels[a] === cur && prevB.axes[a] != null && !(prevB.inc || {})[a] ? prevB.axes[a] : null;
+      if (axes[a] != null && !inc[a]) {
+        if (axes[a] >= 78 && pv != null && pv >= 78) nl = clampLevel(LV_ORDER[Math.min(2, i + 1)], p);
+        else if (axes[a] < 42 && pv != null && pv < 42) nl = clampLevel(LV_ORDER[Math.max(0, i - 1)], p);
+      }
       settings.levels[a] = nl;
       if (nl !== cur) changes.push({ a, from: cur, to: nl, up: LV_ORDER.indexOf(nl) > i });
     });
     saveSettings();
   }
-  const b = { d: today(), t: Date.now(), profile: S.profile, chrono: !!S.chrono, moreTime: !!S.moreTime, levels: { ...S.levels }, axes, games: { ...S.scores }, global };
-  if (incomplete) { b.incomplete = true; b.skipped = S.skipped.slice(); }
-  const all = store.get('bilans', []); all.push(b); store.set('bilans', all.slice(-200));
+  const cult = AXES.culture.games.filter(id => BILAN_FMT[fmt].ids.includes(id)).reduce((acc, id) => { const m = (S.meta || {})[id]; if (m) { acc.ok += m.ok; acc.n += m.n; } return acc; }, { ok: 0, n: 0 });
+  const rts = {}; Object.entries(S.rts || {}).forEach(([id, r]) => { if (r) rts[id] = r; });
+  const b = { v: 7, fmt, d: today(), t: Date.now(), profile: S.profile, chrono: !!S.chrono, moreTime: !!S.moreTime, levels: { ...S.levels }, axes, games: { ...S.scores }, global, rts, cult };
+  if (Object.keys(inc).length) b.inc = inc;
+  if (incomplete) { b.incomplete = true; b.skipped = skipped.slice(); }
+  const ck = checkup(b, before); b.above = ck.above; b.n = before.length + 1;
+  const all = store.get('bilans', []); all.push(b); store.set('bilans', all.slice(-300));
   store.set('bilanRun', null);
-  award('bilan1'); if (myBilans().length >= 10) award('bilan10');
-  bilanBoard(b, prevB, changes, all.length);
+  award('bilan1'); if (myBilans().length >= 10) award('bilan10'); if (fmt === 'complet') award('complet1');
+  bilanBoard(b, before.filter(x => x.fmt === fmt).pop() || null, changes, all.length, ck);
 }
+/* Radar à 7 branches (heptagone) */
 function radarSVG(b, prev) {
-  const W = 380, H = 286, cx = 190, cy = 146, R = 92;
-  const pt = (i, v) => { const an = -Math.PI / 2 + i * Math.PI / 3; return [cx + Math.cos(an) * R * v / 100, cy + Math.sin(an) * R * v / 100]; };
-  const poly = vals => vals.map((v, i) => pt(i, Math.max(4, v)).map(n => n.toFixed(1)).join(',')).join(' ');
+  const W = 380, H = 300, cx = 190, cy = 156, R = 92, n = AX_ORDER.length;
+  const pt = (i, v) => { const an = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(an) * R * v / 100, cy + Math.sin(an) * R * v / 100]; };
+  const poly = vals => vals.map((v, i) => pt(i, Math.max(4, v || 0)).map(x => x.toFixed(1)).join(',')).join(' ');
   const rings = [25, 50, 75, 100].map(v => `<polygon points="${poly(AX_ORDER.map(() => v))}" fill="none" stroke="var(--chart-grid)" stroke-width="${v === 100 ? 2 : 1.2}"/>`).join('');
   const spokes = AX_ORDER.map((_, i) => { const [x, y] = pt(i, 100); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1.2"/>`; }).join('');
-  const labels = AX_ORDER.map((a, i) => { const [x, y] = pt(i, 122), anc = Math.abs(x - cx) < 4 ? 'middle' : x > cx ? 'start' : 'end', dy = y < cy - 60 ? -14 : y > cy + 60 ? 12 : -2;
-    return `<text x="${x.toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anc}" font-size="16" font-weight="800" fill="var(--txt)">${AXES[a].icon} ${b.axes[a]}<tspan x="${x.toFixed(1)}" dy="15" font-size="12" font-weight="700" fill="var(--chart-txt)">${AXES[a].short}</tspan></text>`; }).join('');
+  const labels = AX_ORDER.map((a, i) => { const [x, y] = pt(i, 124), anc = Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end', dy = y < cy - 60 ? -12 : y > cy + 60 ? 6 : -2, v = b.axes[a];
+    return `<text x="${x.toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anc}" font-size="15" font-weight="800" fill="var(--txt)">${AXES[a].icon} ${v == null ? '—' : v}<tspan x="${x.toFixed(1)}" dy="14" font-size="11.5" font-weight="700" fill="var(--chart-txt)">${AXES[a].short}</tspan></text>`; }).join('');
   const cur = AX_ORDER.map(a => b.axes[a]);
-  const lab = `Radar de tes 6 catégories : ${AX_ORDER.map(a => `${AXES[a].name} ${b.axes[a]} sur 100`).join(', ')}${prev ? '. En pointillés : le bilan précédent' : ''}.`;
+  const lab = `Radar de tes 7 catégories : ${AX_ORDER.map(a => `${AXES[a].name} ${b.axes[a] == null ? 'incomplet' : b.axes[a] + ' sur 100'}`).join(', ')}${prev ? '. En pointillés : le bilan précédent du même format' : ''}.`;
   return `<svg class="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lab}">${rings}${spokes}
     ${prev ? `<polygon points="${poly(AX_ORDER.map(a => prev.axes[a]))}" fill="none" stroke="var(--chart-b)" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round"/>` : ''}
     <polygon points="${poly(cur)}" fill="var(--chart-a)" fill-opacity=".22" stroke="var(--chart-a)" stroke-width="3" stroke-linejoin="round"/>
-    ${cur.map((v, i) => { const [x, y] = pt(i, Math.max(4, v)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="var(--chart-a)"/>`; }).join('')}${labels}</svg>`;
+    ${cur.map((v, i) => { const [x, y] = pt(i, Math.max(4, v || 0)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="var(--chart-a)"/>`; }).join('')}${labels}</svg>`;
 }
-const delta = (v, p) => { if (p == null) return ''; const d = v - p; return `<span class="dl ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '↗ +' + d : d < 0 ? '↘ ' + d : '→ 0'}</span>`; };
+const delta = (v, p) => { if (p == null || v == null) return ''; const d = v - p; return `<span class="dl ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '↗ +' + d : d < 0 ? '↘ ' + d : '→ 0'}</span>`; };
 function barsHTML(b, prev) {
-  return `<div class="axbars">${AX_ORDER.map(a => `<div class="axrow"><span class="ax-n">${AXES[a].icon} ${AXES[a].name}<small>niveau de jeu : ${LEVELS[b.levels[a]].name}</small></span>
-    <span class="ax-t" aria-hidden="true"><i style="width:${b.axes[a]}%"></i></span><span class="ax-v"><b>${b.axes[a]}</b>${delta(b.axes[a], prev && prev.axes[a])}</span></div>`).join('')}</div>`;
-}
-function strongWeak(b) {
-  const s = AX_ORDER.slice().sort((x, y) => b.axes[y] - b.axes[x]), hi = s[0], lo = s[5];
-  return `<div class="sw-lines"><p>💪 <b>Point fort :</b> ${AXES[hi].icon} ${AXES[hi].name} (${b.axes[hi]})</p><p>🎯 <b>À travailler :</b> ${AXES[lo].icon} ${AXES[lo].name} (${b.axes[lo]})</p></div>`;
-}
-function mecheSays(b) {
-  const s = AX_ORDER.slice().sort((x, y) => b.axes[y] - b.axes[x]), hi = s[0], lo = s[5], A = AXES;
-  const pick = arr => arr[b.t % arr.length];
-  if (b.axes[hi] - b.axes[lo] < 8) return pick([`Tout est bien équilibré : aucune catégorie ne traîne derrière. Prochaine étape, faire monter l’ensemble !`, `Joli équilibre : tes six catégories sont dans un mouchoir de poche.`]);
-  const tip = `Les jeux ${A[lo].games.map(id => `« ${GAMES.find(g => g.id === id).short} »`).join(', ')} t’attendent dans la liste pour t’entraîner.`;
-  return pick([
-    `Ton point fort, c’est ${A[hi].name.toLowerCase()} (${b.axes[hi]}). Ce qui peut encore grimper : ${A[lo].name.toLowerCase()} (${b.axes[lo]}). ${tip}`,
-    `Bravo pour ${A[hi].name.toLowerCase()}, c’est là que tu brilles avec ${b.axes[hi]}. À travailler : ${A[lo].name.toLowerCase()}, à ${b.axes[lo]}. ${tip}`,
-    `${A[hi].icon} ${A[hi].name} en tête avec ${b.axes[hi]} ! Côté ${A[lo].name.toLowerCase()} (${b.axes[lo]}), il y a de la marge. ${tip}`
-  ]);
+  return `<div class="axbars">${AX_ORDER.map(a => { const v = b.axes[a], inc = (b.inc || {})[a]; return `<div class="axrow"><span class="ax-n">${AXES[a].icon} ${AXES[a].name}<small>${inc ? 'incomplet · ' : ''}niveau : ${LEVELS[b.levels[a]].name}</small></span>
+    <span class="ax-t" aria-hidden="true"><i style="width:${v || 0}%"></i></span><span class="ax-v"><b>${v == null ? '—' : v}</b>${delta(v, prev && prev.axes[a])}</span></div>`; }).join('')}</div>`;
 }
 const sameLevels = (a, b) => AX_ORDER.every(x => a.levels[x] === b.levels[x]);
 function bilanShareText(b) {
-  const L = a => `${AXES[a].icon} ${b.axes[a]}`;
-  return `MindSprint · Mon grand bilan du ${fmtD(b.d)} · ${b.global}/100\n${['calc', 'logic', 'reason'].map(L).join(' · ')}\n${['observe', 'memory', 'speed'].map(L).join(' · ')}\n${SHARE_URL}`;
+  const L = a => `${AXES[a].icon} ${b.axes[a] == null ? '—' : b.axes[a]}`;
+  return `MindSprint · Mon ${BILAN_FMT[b.fmt].name.toLowerCase()} du ${fmtD(b.d)} · ${b.global}/100\n${AX_ORDER.slice(0, 4).map(L).join(' · ')}\n${AX_ORDER.slice(4).map(L).join(' · ')}\n${SHARE_URL}`;
 }
 function detailHTML(b) {
-  return `<details class="rev bl-det"><summary>Détail des 18 jeux</summary>${AX_ORDER.map(a => `<p class="bd-h">${AXES[a].icon} ${AXES[a].name} · ${b.axes[a]}</p><div class="rlist">${AXES[a].games.map(id => { const g = GAMES.find(x => x.id === id), sk = (b.skipped || []).includes(id); return `<div class="ritem"><span class="mini" style="--c:${g.color};background:${g.color}">${g.icon}</span><span>${g.name}${sk ? '<br><span class="small muted">passé</span>' : ''}</span><span class="v">${b.games[id] ?? 0}</span></div>`; }).join('')}</div>`).join('')}</details>`;
+  return `<details class="rev bl-det"><summary>Détail des ${BILAN_FMT[b.fmt].ids.length} jeux</summary>${AX_ORDER.map(a => `<p class="bd-h">${AXES[a].icon} ${AXES[a].name} · ${b.axes[a] == null ? 'incomplet' : b.axes[a]}</p><div class="rlist">${AXES[a].games.filter(id => BILAN_FMT[b.fmt].ids.includes(id)).map(id => { const g = GAMES.find(x => x.id === id), sk = (b.skipped || []).includes(id); return `<div class="ritem"><span class="mini" style="--c:${g.color};background:${g.color}">${g.icon}</span><span>${g.name}${sk ? '<br><span class="small muted">passé</span>' : ''}</span><span class="v">${sk ? '—' : b.games[id] ?? 0}</span></div>`; }).join('')}</div>`).join('')}</details>`;
 }
-function bilanBoard(b, prev, changes, totalCount) {
+function bilanBoard(b, prev, changes, totalCount, ck) {
   Clock.reset(); window.scrollTo(0, 0);
+  ck = ck || checkup(b, myBilans().filter(x => x.t < b.t));
   const md = medalOf(b.global), cmpWarn = prev && (!sameLevels(prev, b) || prev.chrono !== b.chrono);
+  const F = BILAN_FMT[b.fmt];
   app.innerHTML = `<div class="screen play result bil-board">${scene('constellation')}
     <div class="card">${md ? medalSVG(md) : MECHE}
-      <p class="muted" style="margin:0">Grand bilan · ${fmtD(b.d)} · ${b.chrono ? '⏱ chrono' : '🌿 sans chrono'}${b.incomplete ? ' · <span class="pastille warn">incomplet</span>' : ''}</p>
+      <p class="muted" style="margin:0">${F.icon} ${F.name} · ${fmtD(b.d)} · ${b.chrono ? '⏱ chrono' : '🌿 sans chrono'}${b.incomplete ? ' · <span class="pastille warn">incomplet</span>' : ''}</p>
       <div class="bigscore" id="tot">0<small> / 100</small></div>
       <p style="font-weight:800;margin:0">${md ? MEDALS[md][2] : 'Pas encore de médaille'}${prev ? ` · ${delta(b.global, prev.global)} <span class="small muted">vs ${fmtD(prev.d)}</span>` : ''}</p>
       ${starsHTML(starsOf(b.global))}
     </div>
+    ${checkupHTML(b, ck)}
     <div class="card panel dash">
-      <h3>Ton tableau de bord</h3>
+      <h3>Tes 7 catégories</h3>
       ${radarSVG(b, prev)}
-      ${prev ? `<p class="small muted leg"><span class="lg a"></span>ce bilan <span class="lg b"></span>bilan du ${fmtD(prev.d)}</p>` : ''}
+      ${prev ? `<p class="small muted leg"><span class="lg a"></span>ce bilan <span class="lg b"></span>${F.short} du ${fmtD(prev.d)}</p>` : ''}
       ${barsHTML(b, prev)}
       ${cmpWarn ? '<p class="small muted">Le bilan d’avant a été fait à un autre niveau ou avec un autre réglage de chrono : la comparaison est indicative.</p>' : ''}
-      <div class="coach bs-hi">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}<div class="bubble">${mecheSays(b)}</div></div>${strongWeak(b)}
       ${changes.length ? `<div class="lvchg"><b>Tes niveaux changent</b>${changes.map(c => `<p>${AXES[c.a].icon} ${AXES[c.a].name} : ${LEVELS[c.from].name} → <b>${LEVELS[c.to].name}</b> ${c.up ? '💪' : '🙂'}</p>`).join('')}</div>`
-        : b.incomplete ? '<p class="small muted">Bilan incomplet : tes niveaux ne changent pas cette fois.</p>' : settings.autoLevel ? '<p class="small muted">Tes niveaux restent les mêmes pour le prochain bilan.</p>' : ''}
+        : settings.autoLevel ? '<p class="small muted">Tes niveaux restent les mêmes pour le prochain bilan.</p>' : ''}
       ${detailHTML(b)}
     </div>
     ${totalCount % 5 === 0 ? `<div class="coach bk-remind">${MECHE}<div class="bubble">Pense à sauvegarder ta progression : un petit code à garder, au cas où tu changes de téléphone. <button class="btn ghost" id="bk">Sauvegarder maintenant</button></div></div>` : ''}
@@ -1064,7 +1039,8 @@ function bilanBoard(b, prev, changes, totalCount) {
   SFX(prev && b.global > prev.global ? 'record' : 'end');
   if (md) setTimeout(() => confetti(md === 'or' ? 60 : 36), 500);
   on('#share', 'click', () => shareScore(bilanShareText(b)));
-  on('#prog', 'click', progress); on('#home', 'click', home); on('#bk', 'click', backupSheet);
+  on('#calc', 'click', howCalcSheet);
+  on('#prog', 'click', () => goTab('progress')); on('#home', 'click', home); on('#bk', 'click', backupSheet);
 }
 
 /* ---------- Sauvegarde / restauration (toutes les clés pige:) ---------- */
@@ -1187,54 +1163,6 @@ function flagsOf(b, ref) {
   return f;
 }
 const pastilles = f => f.map(([c, t]) => `<span class="pastille ${c}">${t}</span>`).join('');
-function progress() {
-  window.scrollTo(0, 0); Clock.reset();
-  const mine = myBilans(), st = streakNow(), badges = store.get('badges', {}), gh = store.get('gh', {}), run = bilanRun();
-  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
-  const last = mine[mine.length - 1], prev = mine[mine.length - 2] || null;
-  let top;
-  if (!last) {
-    top = `<div class="card panel empty-prog">${MECHE.replace('data-mood="neutral"', 'data-mood="happy"')}
-      <h3>Fais ton premier bilan…</h3>
-      <p>…et ton tableau de bord apparaîtra ici : un score pour le calcul mental, la logique, le raisonnement, l’observation, la mémoire et la rapidité. Refais-le dans quelques jours pour voir tes progrès, catégorie par catégorie.</p>
-      <button class="btn go" id="gob">${run ? `Reprendre mon bilan (${run.idx}/18)` : 'Faire mon premier bilan'}</button></div>`;
-  } else {
-    const W = mine.slice(-20), flags = W.map(b => flagsOf(b, last).length > 0);
-    const weeks = {}; mine.forEach(b => { const k = weekKey(new Date(b.d + 'T12:00')); (weeks[k] = weeks[k] || []).push(b); });
-    const wk = Object.keys(weeks).sort().slice(-8);
-    const wrows = wk.map((k, i) => { const v = avg(weeks[k].map(b => b.global)), pv = i ? avg(weeks[wk[i - 1]].map(b => b.global)) : null;
-      const end = new Date(k + 'T12:00'); end.setDate(end.getDate() + 6);
-      return `<tr><td>${fmtD(k)} → ${fmtD(today(end))}</td><td>${weeks[k].length}</td><td><b>${v}</b></td><td>${pv == null ? '—' : delta(v, pv)}</td></tr>`; }).reverse().join('');
-    const best = Math.max(...mine.map(b => b.global));
-    top = `<div class="card panel dash">
-      <h3>Ton dernier bilan · ${fmtD(last.d)}</h3>
-      <div class="dash-top"><div class="bigscore">${last.global}<small> / 100</small></div><div>${prev ? delta(last.global, prev.global) + `<br><span class="small muted">vs ${fmtD(prev.d)}</span>` : '<span class="small muted">Premier bilan</span>'}<br>${pastilles(flagsOf(last, last))}</div></div>
-      ${radarSVG(last, prev)}
-      ${prev ? `<p class="small muted leg"><span class="lg a"></span>dernier bilan <span class="lg b"></span>bilan du ${fmtD(prev.d)}</p>` : ''}
-      ${barsHTML(last, prev)}
-      ${run ? `<button class="btn secondary" id="gob" style="margin-top:12px">Reprendre mon bilan (${run.idx}/18)</button>` : `<button class="btn go" id="gob" style="margin-top:12px">Refaire un bilan</button>`}
-    </div>
-    <div class="card panel">
-      <h3>Mon évolution</h3>
-      <div class="statgrid"><div><b>${mine.length}</b><span>Bilan${mine.length > 1 ? 's' : ''}</span></div><div><b>${best}</b><span>Meilleur score</span></div><div><b>🔥 ${st.n}</b><span>Série du défi (record ${st.best || 0})</span></div></div>
-      ${W.length >= 2 ? `<div class="chart">${chart(W.map(b => b.global), { labels: W.map(b => fmtD(b.d)), flags })}</div>` : '<p class="small muted">La courbe apparaîtra dès ton 2<sup>e</sup> bilan.</p>'}
-      ${W.length >= 2 ? `<div class="ax6">${AX_ORDER.map(a => { const v = W.map(b => b.axes[a]); return `<div class="ax6-c"><span class="ax6-h">${AXES[a].icon} ${AXES[a].short}</span><span class="ax6-v"><b>${v[v.length - 1]}</b>${delta(v[v.length - 1], v[0])}</span>${sparkline(v, 140, 44, Math.max(0, Math.min(...v) - 10), Math.min(100, Math.max(...v) + 10)).replace('aria-label="Évolution des derniers scores"', `aria-label="${AXES[a].name} : ${v.join(', ')}"`)}</div>`; }).join('')}</div><p class="small muted">Flèches : écart entre le premier et le dernier bilan de la courbe.</p>` : ''}
-      <h3 style="margin-top:14px">Tes derniers bilans</h3>
-      <div class="rlist">${mine.slice(-8).reverse().map(b => `<div class="ritem bl-it"><span>${fmtD(b.d)}<br><span class="small muted">${AX_ORDER.map(a => AXES[a].icon + b.axes[a]).join(' ')}</span>${flagsOf(b, last).length ? '<br>' + pastilles(flagsOf(b, last)) : ''}</span><span class="v">${b.global}</span></div>`).join('')}</div>
-      <p class="small muted">Pastilles : bilan fait sans chrono, à un autre niveau que ton dernier bilan, ou incomplet. Leurs scores sont moins comparables.</p>
-      <h3 style="margin-top:14px">Semaine par semaine</h3>
-      <table class="wk"><thead><tr><th>Semaine</th><th>Bilans</th><th>Moyenne</th><th>Évolution</th></tr></thead><tbody>${wrows}</tbody></table>
-    </div>`;
-  }
-  app.innerHTML = `<div class="screen play">${scene('phares')}
-    <div class="topbar"><button class="iconbtn" id="back" aria-label="Retour">←</button><span class="plaque" style="margin-left:4px">Mes progrès · ${prof().icon} ${prof().name}</span></div>
-    ${top}
-    <div class="card panel"><h3>Tes records par jeu</h3><p class="small muted" style="margin:-4px 0 8px">Tous modes confondus (sauf famille et turbo).</p><div class="rlist">${GAMES.map(g => { const a = gh[g.id] || [], b = bestOf(g.id); return `<div class="ritem"><span class="mini" style="--c:${g.color};background:${g.color}">${g.icon}</span><span>${g.name}<br><span class="small muted">${a.length ? `${a.length} partie${a.length > 1 ? 's' : ''} · moyenne récente ${avg(a.slice(-5))}` : 'pas encore jouée'}</span></span><span class="v">${b >= 0 ? b : ''}</span></div>`; }).join('')}</div></div>
-    <div class="card panel"><h3>Badges</h3><div class="badges">${BADGES.map(b => `<div class="badge ${badges[b[0]] ? 'got' : ''}"><span>${b[1]}</span><b>${b[2]}</b><small>${badges[b[0]] ? 'Obtenu' : b[3]}</small></div>`).join('')}</div></div>
-  </div>`;
-  on('#back', 'click', home);
-  on('#gob', 'click', () => { if (bilanRun()) resumeBilan(); else bilanSheet(); });
-}
 function chart(vals, o = {}) {
   const w = 320, h = 172, n = vals.length, x = i => 30 + i * (w - 44) / Math.max(1, n - 1), y = v => h - 34 - v * (h - 50) / 100;
   const grid = [0, 25, 50, 75, 100].map(v => `<line x1="26" x2="${w - 8}" y1="${y(v)}" y2="${y(v)}" stroke="var(--chart-grid)" stroke-dasharray="2 6" stroke-linecap="round"/><text x="2" y="${y(v) + 4}" font-size="11" font-weight="700" fill="var(--chart-txt)">${v}</text>`).join('');
@@ -1261,7 +1189,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
 }
-home();
+/* le premier écran est lancé par suivi.js (chargé après ce fichier) */
 
 /* ---------- Typographie française (espaces insécables, apostrophes) ---------- */
 (function frTypo() {
@@ -1280,11 +1208,11 @@ home();
 /* ---------- Bouton « retour » du téléphone : pause en jeu, sinon retour à l'accueil ---------- */
 (function backButton() {
   try { history.replaceState('home', ''); } catch (e) { return; }
-  document.addEventListener('click', () => setTimeout(() => { if (!document.querySelector('.home.h2') && history.state !== 'in') history.pushState('in', ''); }, 0), true);
+  document.addEventListener('click', () => setTimeout(() => { if (!document.querySelector('.t-today') && history.state !== 'in') history.pushState('in', ''); }, 0), true);
   window.addEventListener('popstate', () => {
     const sr = document.querySelector('#sheet-root .scrim, #sheet-root .sheet');
     if (document.querySelector('#stage') && typeof CUR !== 'undefined' && CUR && !CUR.over) { if (!sr) confirmLeave(true); history.pushState('in', ''); return; }
-    if (!document.querySelector('.home.h2')) home();
+    if (!document.querySelector('.t-today')) home();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('#stage') && !document.querySelector('#sheet-root .sheet') && typeof CUR !== 'undefined' && CUR && !CUR.over) confirmLeave(true); });
 })();
