@@ -500,7 +500,7 @@ function moreTab() {
       ${row('priv', '🔒', 'Confidentialité', 'Aucune donnée collectée : tout reste dans ton appareil.')}
       ${deferredInstall ? row('inst', '📲', 'Installer l’app', 'Sur l’écran d’accueil, même sans connexion.') : ''}
     </div>
-    <p class="small muted foot">MindSprint · gratuit, sans pub, sans compte.<br>Pour le plaisir et la curiosité, pas un test médical.</p>`);
+    <p class="small muted foot">MindSprint version ${APP_VERSION} · gratuit, sans pub, sans compte.<br>Pour le plaisir et la curiosité, pas un test médical.</p>`);
   on('#duel', 'click', duelSetup); on('#fam', 'click', () => familySetup()); on('#turbo', 'click', turboPick); on('#theme', 'click', themeSheet);
   on('#rem', 'click', reminderSheet); on('#set', 'click', settingsSheet); on('#help', 'click', helpSheet); on('#calc', 'click', howCalcSheet);
   on('#priv', 'click', () => { window.open('privacy.html', '_blank', 'noopener'); });

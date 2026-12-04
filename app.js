@@ -1184,6 +1184,20 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- Démarrage ---------- */
+/* Version de l'app : si le serveur a une version plus récente que celle en mémoire, on vide les caches et on recharge (une fois) */
+const APP_VERSION = '7.1';
+(async function forceUpdate() {
+  if (location.protocol !== 'https:') return;
+  try {
+    const v = (await fetch('version.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '')).trim();
+    if (v && v !== APP_VERSION && sessionStorage.getItem('ms-upd') !== v) {
+      sessionStorage.setItem('ms-upd', v);
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+      if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      location.reload();
+    }
+  } catch (e) { }
+})();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { }); });
   let reloaded = false;
