@@ -227,9 +227,9 @@ function home() { Clock.reset(); S = null; goTab('today'); }
 function helpSheet() {
   sheet(`<h2>Comment jouer ?</h2>
     <ol class="howto">
-      <li><b>Chaque jour, ta séance (≤ 5 min) :</b> 🧠 l’énigme du jour, ⚡ le défi éclair (3 jeux courts) et 💡 « Le savais-tu ? », une question de culture pour le plaisir (elle ne compte pas). Les 3 faits → ta série 🔥 avance.</li>
+      <li><b>Chaque jour, ta séance :</b> 🧠 l’énigme du jour, 🧭 le parcours du jour (3, 6 ou 10 jeux complets qui changent chaque jour, tu choisis la longueur) et 💡 « Le savais-tu ? », une question de culture pour le plaisir (elle ne compte pas). Les 3 faits → ta série 🔥 avance.</li>
       <li><b>Le record à battre :</b> avant chaque jeu, tu vois ton record et ton dernier score ; pendant la partie, 👻 montre où tu en étais à la même seconde lors de ton record.</li>
-      <li><b>Ta semaine :</b> le diagramme montre ton score du défi éclair jour par jour, la semaine d’avant en pointillés et ton record en vert.</li>
+      <li><b>Ta semaine :</b> le diagramme montre ton score du parcours jour par jour, la semaine d’avant en pointillés et ton record en vert.</li>
       <li><b>Les bilans :</b> 7 catégories (⚡ rapidité, 👁️ observation, 🧠 mémoire, 🧮 calcul, 🔎 raisonnement, 🧩 logique et souplesse, 📚 culture générale). Le <b>bilan express</b> (7 jeux, ≈ 8 min) chaque semaine, le <b>bilan complet</b> (21 jeux, ≈ 25 min) chaque mois. Toujours les mêmes jeux, pour pouvoir comparer.</li>
       <li><b>Le niveau</b> de chaque catégorie s’ajuste avec tes bilans : 2 bilans d’affilée à 78 ou plus, il monte ; 2 bilans d’affilée sous 42, il baisse.</li>
       <li><b>Avant chaque jeu,</b> Mèche explique la règle avec un exemple, et tu peux faire un <em>essai sans chrono</em>.</li>
@@ -327,7 +327,7 @@ function intro() {
   Clock.reset(); window.scrollTo(0, 0); syncLevel();
   const g = S.games[S.idx], lvl = S.level, pl = currentPlayer(), T = TUTOS[g.id];
   const bil = S.mode === 'bilan';
-  const step = S.games.length > 1 ? `${bil ? 'Jeu' : S.mode === 'eclair' ? 'Défi éclair' : 'Épreuve'} ${S.idx + 1} sur ${S.games.length}` : '';
+  const step = S.games.length > 1 ? `${bil ? 'Jeu' : S.mode === 'eclair' ? 'Parcours · jeu' : 'Épreuve'} ${S.idx + 1} sur ${S.games.length}` : '';
   const done = store.get(tutoKey(g), false);
   app.innerHTML = `<div class="screen play">${scene(g.id)}
     <div class="topbar"><button class="iconbtn" id="x" aria-label="Quitter">✕</button>${step ? `<span class="plaque small" style="margin-left:auto">${step}</span>` : ''}${pl ? `<span class="plaque small" style="${step ? '' : 'margin-left:auto'}">${esc(pl.name)}</span>` : ''}</div>
@@ -408,7 +408,7 @@ function play(g, practice) {
   if (noChrono) fuse.classList.add('nochrono');
   Clock.start();
   const rng = makeRng(hashStr(S.seed + ':' + g.id + ':' + S.level + (practice ? ':essai' : '')));
-  let goods = 0, lastInput = 0, tipT = null, nOk = 0, nKo = 0, sessSec = null;
+  let goods = 0, lastInput = 0, tipT = null, nOk = 0, nKo = 0, sessSec = null, combo = 0;
   const say = (txt, ms = 2600) => { tip.textContent = txt; tip.classList.add('show'); clearTimeout(tipT); tipT = setTimeout(() => tip.classList.remove('show'), ms); };
   if (practice) {
     stage.addEventListener('pointerdown', () => { lastInput = Clock.t; $$('.hint', stage).forEach(e => e.classList.remove('hint')); }, true);
@@ -450,9 +450,9 @@ function play(g, practice) {
     ok: el => { $$('[data-ok]', stage).forEach(e => { if (e !== el) { delete e.dataset.ok; e.classList.remove('hint'); } }); if (el) { el.dataset.ok = '1'; lastInput = Math.max(lastInput, Clock.t - 1500); if (practice && (g.id === 'lanterne' || g.id === 'bateaux')) { el.classList.add('hint'); say(g.id === 'lanterne' ? 'Elle brille : touche !' : 'Un bateau : touche l’eau !', 1200); } } },
     score: v => { sc.textContent = v; fx($('#buoy'), 'bump'); const n = parseInt(v, 10); if (!isNaN(n)) rawNow = n; },
     /* défi éclair : jeux raccourcis (20 s) ; c.n(N) : moitié moins d'essais */
-    secs: n => { const v = (S.mode === 'eclair' && !practice ? 20 : n); sessSec = v; return v; },
-    kOf: n => (S.mode === 'eclair' && !practice ? 20 / n : 1),
-    n: N => (S.mode === 'eclair' && !practice ? Math.ceil(N / 2) : N),
+    secs: n => { const v = (S.mode === 'eclair' && !S.full && !practice ? 20 : n); sessSec = v; return v; },
+    kOf: n => (S.mode === 'eclair' && !S.full && !practice ? 20 / n : 1),
+    n: N => (S.mode === 'eclair' && !S.full && !practice ? Math.ceil(N / 2) : N),
     /* temps de réaction (ms réelles, corrigées de la vitesse du profil) */
     rt: ms => { if (!practice && ms > 80 && ms < 5000) rts.push(ms / (Clock.rate || 1)); },
     meta: o => { if (!practice) { S.meta = S.meta || {}; S.meta[g.id] = o; } },
@@ -476,7 +476,7 @@ function play(g, practice) {
     good(el, word) {
       nOk++;
       if (S.mode === 'duel' && !practice) { S.duelGood = (S.duelGood || 0) + 1; duelSync(); }
-      haptic(15); SFX('ok'); mood($('#hm'), 'happy', 700);
+      haptic(15); SFX('ok'); mood($('#hm'), 'happy', 700); combo = combo + 1; if (typeof comboFx === 'function') comboFx(combo, el);
       if (el) { fx(el, 'ok-fx'); burst(el, true); }
       if (word && el) { const r = el.getBoundingClientRect(); floatWord(r.left + r.width / 2, r.top); }
       if (practice) { goods++; if (goods >= T.goal && !c.over) { c.over = true; Clock.later(() => practiceDone(g), 700); } else say(['Bien !', 'C’est ça !', 'Parfait.', 'Oui !'][goods % 4], 1200); }
@@ -484,7 +484,7 @@ function play(g, practice) {
     bad(el) {
       nKo++;
       if (S.mode === 'duel' && !practice) { S.duelBad = (S.duelBad || 0) + 1; duelSync(); }
-      haptic([30, 40, 30]); SFX('ko'); mood($('#hm'), 'surprised', 700);
+      haptic([30, 40, 30]); SFX('ko'); mood($('#hm'), 'surprised', 700); if (combo >= 3 && typeof comboFx === 'function') comboFx(0, el); combo = 0;
       if (el) { fx(el, 'ko-fx'); burst(el, false); }
       if (practice) say(T.oops, 3200);
     },
@@ -553,7 +553,7 @@ function gameEnd(g, score, detail, skipped) {
     on('#again', 'click', () => { S.seed = newSeed(); S.scores = {}; intro(); });
     on('#other', 'click', home);
   } else if (S.mode === 'eclair') {
-    acts.innerHTML = `<button class="btn go" id="nx">${last ? 'Voir mon défi éclair' : `Jeu suivant (${S.idx + 2}/${S.games.length})`}</button>`;
+    acts.innerHTML = `<button class="btn go" id="nx">${last ? 'Voir mon parcours' : `Jeu suivant (${S.idx + 2}/${S.games.length})`}</button>`;
     on('#nx', 'click', () => { if (last) eclairFinal(); else { S.idx++; intro(); } });
   } else if (S.mode === 'solo') {
     acts.innerHTML = `<button class="btn go" id="nx">${last ? 'Voir mon résultat' : 'Épreuve suivante'}</button>`;
@@ -797,7 +797,7 @@ const BADGES = [
   ['serie3', '🔥', 'Série de 3', '3 séances d’affilée'],
   ['serie7', '🔥', 'Semaine de feu', '7 jours d’affilée'],
   ['serie30', '🏅', 'Marathon', '30 jours d’affilée'],
-  ['score80', '🥇', 'Phare d’or', '80 ou plus au défi éclair'],
+  ['score80', '🥇', 'Phare d’or', '80 ou plus au parcours du jour'],
   ['coffre', '🎁', 'Coffre de la semaine', 'Remplir les 3 objectifs d’une semaine'],
   ['record5', '🏆', 'Briseur de records', 'Battre 5 records en une semaine'],
   ['etoiles5', '⭐', 'Collection', '3 étoiles sur 5 épreuves'],
@@ -1185,7 +1185,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Démarrage ---------- */
 /* Version de l'app : si le serveur a une version plus récente que celle en mémoire, on vide les caches et on recharge (une fois) */
-const APP_VERSION = '7.1';
+const APP_VERSION = '8.0';
 (async function forceUpdate() {
   if (location.protocol !== 'https:') return;
   try {

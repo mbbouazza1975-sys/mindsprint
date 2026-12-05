@@ -41,13 +41,13 @@ const weekDays = ws => [0, 1, 2, 3, 4, 5, 6].map(k => addDays(ws, k));
 })();
 
 /* ---------- Journal des parties et records ---------- */
-const isShort = () => !!(S && S.mode === 'eclair');
+const isShort = () => !!(S && S.mode === 'eclair' && !S.full);
 const recK = (id, l, short = isShort()) => recKey(id, l) + (short ? ':20s' : '');
 const traceKey = (id, l, short = isShort()) => `trace:${id}:${l}${short ? ':20s' : ''}`;
 const axisOf = id => (GAMES.find(g => g.id === id) || {}).axis || null;
 function logPlay(g, score) {
   const L = store.get('plays', []);
-  L.push({ d: today(), id: g.id, l: S.level, s: score, m: S.mode === 'eclair' ? 'e' : S.mode === 'bilan' ? 'b' : 't' });
+  L.push({ d: today(), id: g.id, l: S.level, s: score, m: S.mode === 'eclair' ? (S.full ? 't' : 'e') : S.mode === 'bilan' ? 'b' : 't' });
   store.set('plays', L.slice(-2500));
 }
 function playsOf(id, l, short) { return store.get('plays', []).filter(p => p.id === id && p.l === l && ((p.m === 'e') === !!short)); }
@@ -79,7 +79,7 @@ function beatHTML(g, l) {
   if (!S || ['family', 'duel'].includes(S.mode)) return '';
   if (S.mode === 'turbo') { const t = store.get('turbo:' + g.id, null); return t != null ? `<div class="beat"><span class="bt-ic" aria-hidden="true">🚀</span><span>Ton record turbo : <b>${t}</b><br><small>Objectif : ${Math.min(100, t + 1)}</small></span></div>` : ''; }
   const i = recordInfo(g, l), ghost = store.get(traceKey(g.id, l), null);
-  if (i.rec == null) return `<div class="beat first"><span class="bt-ic" aria-hidden="true">🏁</span><span><b>Première partie${isShort() ? ' en version éclair' : ''} à ce niveau</b><br><small>Ton score deviendra ton record à battre.</small></span></div>`;
+  if (i.rec == null) return `<div class="beat first"><span class="bt-ic" aria-hidden="true">🏁</span><span><b>Première partie${isShort() ? ' en version courte' : ''} à ce niveau</b><br><small>Ton score deviendra ton record à battre.</small></span></div>`;
   return `<div class="beat"><span class="bt-ic" aria-hidden="true">🏆</span><span>Ton record : <b>${i.rec}</b>${i.last != null ? ` — la dernière fois : <b>${i.last}</b>` : ''}<br><small>${i.rec >= 100 ? 'Score parfait : à toi de le refaire !' : `Objectif : ${i.rec + 1}`}${i.n >= 3 ? ` · moyenne de tes 5 dernières : ${i.avg5}` : ''}${ghost ? ' · 👻 le fantôme de ton record joue avec toi' : ''}</small></span></div>`;
 }
 function recLine(g, l) { const i = recordInfo(g, l); return i.rec == null ? '<p class="small muted rec-l">🏁 Première partie à ce niveau</p>' : `<p class="small rec-l">🏆 Ton record : <b>${i.rec}</b>${i.last != null ? ` · la dernière fois : ${i.last}` : ''}</p>`; }
@@ -100,7 +100,7 @@ const CAP = () => (window.Capacitor && window.Capacitor.isNativePlatform && wind
 })();
 
 /* =========================================================
-   SÉANCE DU JOUR : énigme (comptée) · défi éclair (3 jeux courts) · Le savais-tu ? (non comptée)
+   SÉANCE DU JOUR : énigme (comptée) · parcours du jour (3, 6 ou 10 jeux) · Le savais-tu ? (non comptée)
    ========================================================= */
 function dayRec(d = today()) { return store.get('days', {})[d] || {}; }
 function setDay(patch, d = today()) {
@@ -132,15 +132,39 @@ function pickDaily(kind) {
   setDay({ [kind]: { id: q.id, lv } });
   return q;
 }
-/* Défi éclair : 3 jeux de catégories différentes, 20 s chacun, les mêmes pour tout le monde ce jour-là */
-const ECLAIR_POOL = { speed: ['crabes', 'vent', 'constellation'], calc: ['gue', 'bulles', 'boutique'], observe: ['lucioles'], reason: ['collier'] };
-function eclairGames(d = today()) {
-  const r = makeRng(hashStr('eclair:' + d));
-  return r.shuffle(Object.keys(ECLAIR_POOL)).slice(0, 3).map(a => { const id = r.pick(ECLAIR_POOL[a]); return GAMES.find(g => g.id === id); });
+/* Parcours du jour (v8) : des jeux complets, pris dans 6 familles différentes, qui changent chaque jour.
+   Court 3 jeux · Normal 6 jeux · Grand large 10 jeux. Les mêmes pour tout le monde ce jour-là (à format égal). */
+const PARCOURS = {
+  court: { n: 3, name: 'Court', min: '≈ 4 min', ic: '🚤' },
+  normal: { n: 6, name: 'Normal', min: '≈ 8 min', ic: '⛵' },
+  long: { n: 10, name: 'Grand large', min: '≈ 15 min', ic: '🚢' }
+};
+const PARC_POOL = {
+  speed: ['crabes', 'vent', 'constellation', 'bateaux'],
+  calc: ['gue', 'bulles', 'boutique', 'suites'],
+  observe: ['lucioles', 'recif', 'mystere'],
+  memory: ['phares', 'pont', 'filet'],
+  reason: ['collier', 'vitraux', 'courants'],
+  logic: ['cabines', 'mouettes', 'maree']
+};
+const parcFmt = () => PARCOURS[settings.parcours] ? settings.parcours : 'normal';
+function eclairGames(d = today(), fmt = parcFmt()) {
+  const n = PARCOURS[fmt].n, r = makeRng(hashStr('parcours:' + d + ':' + fmt));
+  /* on évite les jeux du parcours d'hier pour varier d'un jour à l'autre */
+  const y = (dayRec(addDays(d, -1)).ec || {}).ids || [];
+  const axes = r.shuffle(Object.keys(PARC_POOL)), out = [];
+  for (let k = 0; out.length < n && k < 60; k++) {
+    const a = axes[k % axes.length];
+    const pool = r.shuffle(PARC_POOL[a].filter(id => !out.includes(id) && GAMES.some(g => g.id === id)));
+    const fresh = pool.filter(id => !y.includes(id));
+    const id = (fresh.length ? fresh : pool)[0];
+    if (id) out.push(id);
+  }
+  return out.map(id => GAMES.find(g => g.id === id));
 }
 function startEclair() {
   const replay = seanceState().ec;
-  S = { mode: 'eclair', level: settings.level, baseLevel: clampLevel(settings.level), levels: curLevels(), seed: hashStr('jour:' + today()), games: eclairGames(), idx: 0, scores: {}, details: {}, replay, rts: {}, meta: {} };
+  S = { mode: 'eclair', full: true, fmt: parcFmt(), level: settings.level, baseLevel: clampLevel(settings.level), levels: curLevels(), seed: hashStr('jour:' + today() + ':' + parcFmt()), games: eclairGames(), idx: 0, scores: {}, details: {}, replay, rts: {}, meta: {} };
   intro();
 }
 const nextPart = () => { const s = seanceState(); return !s.ec ? 'ec' : !s.en ? 'en' : !s.sv ? 'sv' : null; };
@@ -181,7 +205,7 @@ function questionScreen(kind) {
     if (fresh) { right ? (SFX('ok'), haptic(15)) : (SFX('ko'), haptic([30, 40, 30])); }
     if (done) { SFX('record'); confetti(40); toast('🔥', `Séance complète ! Série : ${done.n} jour${done.n > 1 ? 's' : ''}`, done.joker ? 'Ton joker 🛟 a sauvé le jour manqué.' : 'Reviens demain pour la suite.', 3600); }
     const pl = $('.q1 .plaque'); if (pl) pl.textContent = `Séance du jour · ${partsDone()}/3`;
-    $('#acts').innerHTML = nx ? `<button class="btn go" id="nx">${nx === 'ec' ? '⚡ Défi éclair du jour' : nx === 'en' ? '🧠 Énigme du jour' : '💡 Le savais-tu ?'}</button><button class="btn secondary" id="hm">Accueil</button>`
+    $('#acts').innerHTML = nx ? `<button class="btn go" id="nx">${nx === 'ec' ? '🧭 Parcours du jour' : nx === 'en' ? '🧠 Énigme du jour' : '💡 Le savais-tu ?'}</button><button class="btn secondary" id="hm">Accueil</button>`
       : `<button class="btn go" id="hm">Voir ma journée</button>`;
     on('#nx', 'click', () => goPart(nx)); on('#hm', 'click', home);
   };
@@ -194,25 +218,25 @@ function questionScreen(kind) {
     show(i, true);
   }));
 }
-/* Fin du défi éclair : indice du jour = moyenne des 3 jeux */
+/* Fin du parcours : indice du jour = moyenne des jeux */
 function eclairFinal() {
   Clock.reset(); window.scrollTo(0, 0);
   const total = Math.round(mean(S.games.map(g => S.scores[g.id] || 0)));
-  const prevBest = store.get('best:eclair', null), yest = ecScore(dayRec(addDays(today(), -1)));
+  const prevBest = store.get('best:parcours', null), yest = ecScore(dayRec(addDays(today(), -1)));
   let rec = false, done = null;
   if (!S.replay) {
     rec = prevBest == null || total > prevBest;
-    if (rec) store.set('best:eclair', total);
-    setDay({ ec: { score: total, games: { ...S.scores }, ids: S.games.map(g => g.id) } });
+    if (rec) store.set('best:parcours', total);
+    setDay({ ec: { score: total, games: { ...S.scores }, ids: S.games.map(g => g.id), fmt: S.fmt, v: 8 } });
     if (total >= 80) award('score80');
     done = afterSeancePart();
   }
   const md = medalOf(total), nx = nextPart();
   const vsRec = S.replay ? `<p class="after">Défi rejoué pour t’entraîner : ton score du jour reste ${ecScore(dayRec())}.</p>`
-    : prevBest == null ? '<p class="after first">🏁 Premier défi éclair : c’est ton record à battre !</p>'
-    : rec ? `<div class="recband">🏆 +${total - prevBest} sur ton record !</div><p class="after small muted">Ancien record du défi éclair : ${prevBest}</p>` : total === prevBest ? '<p class="after eq">🏆 Record égalé !</p>' : `<p class="after miss">🎯 À ${prevBest - total} point${prevBest - total > 1 ? 's' : ''} de ton record (${prevBest})</p>`;
+    : prevBest == null ? '<p class="after first">🏁 Premier parcours : c’est ton record à battre !</p>'
+    : rec ? `<div class="recband">🏆 +${total - prevBest} sur ton record !</div><p class="after small muted">Ancien record du parcours : ${prevBest}</p>` : total === prevBest ? '<p class="after eq">🏆 Record égalé !</p>' : `<p class="after miss">🎯 À ${prevBest - total} point${prevBest - total > 1 ? 's' : ''} de ton record (${prevBest})</p>`;
   app.innerHTML = `<div class="screen play result">${scene('constellation')}
-    <div class="card">${md ? medalSVG(md) : MECHE}<p class="muted" style="margin:0">⚡ Défi éclair · ${fmtLong(today())}${S.replay ? ' · rejoué' : ''}</p>
+    <div class="card">${md ? medalSVG(md) : MECHE}<p class="muted" style="margin:0">🧭 Parcours ${PARCOURS[S.fmt || 'normal'].name.toLowerCase()} · ${fmtLong(today())}${S.replay ? ' · rejoué' : ''}</p>
     <div class="bigscore" id="tot">0<small> / 100</small></div>
     ${vsRec}
     ${yest != null && !S.replay ? `<p class="small muted">Hier : ${yest} ${delta(total, yest)}</p>` : ''}
@@ -240,7 +264,7 @@ function weekData(ws) {
   return { ds, N, P, avg: n.length ? Math.round(mean(n)) : null, pavg: p.length ? Math.round(mean(p)) : null, recs, played, enOk, saved: ds.map(d => !!dayRec(d).saved) };
 }
 function weekChart(ws, compact) {
-  const w = weekData(ws), best = store.get('best:eclair', null), td = today();
+  const w = weekData(ws), best = store.get('best:parcours', null), td = today();
   const W = 340, H = compact ? 150 : 196, L = 30, R = 10, T = compact ? 18 : 22, B = 26;
   const x = i => L + (i + 0.5) * (W - L - R) / 7, y = v => T + (100 - v) * (H - T - B) / 100, bw = compact ? 22 : 26;
   const grid = [0, 25, 50, 75, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--chart-grid)" stroke-dasharray="2 5"/>${compact && v % 50 ? '' : `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--chart-txt)">${v}</text>`}`).join('');
@@ -253,8 +277,8 @@ function weekChart(ws, compact) {
   const pdots = w.P.map((v, i) => v == null ? '' : `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.6" fill="var(--wk-prev)"/>`).join('');
   const recL = best != null ? `<line x1="${L}" x2="${W - R}" y1="${y(best)}" y2="${y(best)}" stroke="var(--wk-rec)" stroke-width="2.5"/><text x="${W - R}" y="${y(best) - 5}" text-anchor="end" font-size="11" font-weight="800" fill="var(--wk-rec)">🏆 record ${best}</text>` : '';
   const days = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((t, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="12" font-weight="800" fill="${w.ds[i] === td ? 'var(--wk-today)' : 'var(--chart-txt)'}">${t}</text>`).join('');
-  const lab = `Score du défi éclair, jour par jour, semaine du ${fmtLong(ws)} : ${w.N.map((v, i) => `${WDAY[(i + 1) % 7]} ${v == null ? 'pas joué' : v}`).join(', ')}.${w.pavg != null ? ` Moyenne de la semaine d’avant : ${w.pavg}.` : ''}${best != null ? ` Record : ${best}.` : ''}`;
-  const empty = !w.N.some(v => v != null) && !w.P.some(v => v != null) ? `<text x="${(L + W - R) / 2}" y="${y(55)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--chart-txt)">Joue le défi éclair :</text><text x="${(L + W - R) / 2}" y="${y(55) + 17}" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--chart-txt)">ta première barre apparaîtra ici.</text>` : '';
+  const lab = `Score du parcours du jour, jour par jour, semaine du ${fmtLong(ws)} : ${w.N.map((v, i) => `${WDAY[(i + 1) % 7]} ${v == null ? 'pas joué' : v}`).join(', ')}.${w.pavg != null ? ` Moyenne de la semaine d’avant : ${w.pavg}.` : ''}${best != null ? ` Record : ${best}.` : ''}`;
+  const empty = !w.N.some(v => v != null) && !w.P.some(v => v != null) ? `<text x="${(L + W - R) / 2}" y="${y(55)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--chart-txt)">Joue ton parcours du jour :</text><text x="${(L + W - R) / 2}" y="${y(55) + 17}" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--chart-txt)">ta première barre apparaîtra ici.</text>` : '';
   return `<svg class="wkchart${compact ? ' compact' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lab}">${grid}${recL}${bars}${pl}${pdots}${days}${empty}</svg>`;
 }
 const wkLegend = () => '<p class="wk-leg"><span class="lg-b"></span>cette semaine <span class="lg-p"></span>semaine d’avant <span class="lg-r"></span>record</p>';
@@ -388,39 +412,43 @@ function todayTab() {
   }
   settings.level = clampLevel(settings.level); initLevels(); store.set('settings', settings);
   const first = !store.get('seen', false); store.set('seen', true);
-  const st = streakNow(), ss = seanceState(), nDone = partsDone(), best = store.get('best:eclair', null);
+  const st = streakNow(), ss = seanceState(), nDone = partsDone(), best = store.get('best:parcours', null), PF = PARCOURS[parcFmt()];
   const yest = ecScore(dayRec(addDays(today(), -1))), ecG = eclairGames(), run = bilanRun();
   const wd = WDAY[new Date().getDay()];
-  const bubble = first ? 'Salut, moi c’est Mèche ! Chaque jour, une séance de 5 minutes : une énigme, 3 jeux éclair et une question pour le plaisir.'
+  const bubble = first ? 'Salut, moi c’est Mèche ! Chaque jour : un parcours de jeux qui change, une énigme et une question pour le plaisir.'
     : st.saved && !ss.ec ? `Tu as manqué hier… Ton joker 🛟 garde ta série de ${st.n} jour${st.n > 1 ? 's' : ''} si tu finis ta séance aujourd’hui !`
     : nDone === 3 ? `Séance faite ! Série de ${st.n} jour${st.n > 1 ? 's' : ''} 🔥. Demain : nouvelle énigme, nouveaux jeux.`
-    : best != null ? `${wd} ! Ton record au défi éclair : <b>${best}</b>.${yest != null ? ` Hier tu as fait ${yest}… on le bat ?` : ' On le bat aujourd’hui ?'}`
-    : `${wd} ! Ta première séance t’attend : moins de 5 minutes.`;
+    : best != null ? `${wd} ! Ton record au parcours : <b>${best}</b>.${yest != null ? ` Hier tu as fait ${yest}… on le bat ?` : ' On le bat aujourd’hui ?'}`
+    : `${wd} ! Ton premier parcours t’attend.`;
   const tile = (k, ic, t, sub, done) => `<button class="sd-t ${done ? 'done' : ''} ${nextPart() === k ? 'next' : ''}" data-part="${k}" aria-label="${t}${done ? ', fait' : ''}">${done ? '<span class="sd-ok" aria-hidden="true">✓</span>' : ''}<span class="sd-ic" aria-hidden="true">${ic}</span><b>${t}</b><small>${sub}</small></button>`;
   const nx = nextPart();
   const cta = run ? `<button class="cta" id="cta"><span class="cta-pl" aria-hidden="true">⏯</span><span><b>Reprendre mon ${BILAN_FMT[run.fmt].name.toLowerCase()}</b><small>${run.idx}/${bilanGames(run.fmt).length} jeux faits · gardé 7 jours</small></span></button>`
-    : nx === 'ec' || !nx ? `<button class="cta" id="cta"><span class="cta-pl" aria-hidden="true">▶</span><span><b>${nx ? 'Défi éclair du jour' : 'Rejouer le défi éclair'}</b><small>${ecG.map(g => g.short).join(' · ')} — ${nx ? (best != null ? `record à battre : ${best}` : (settings.chrono ? '3 jeux de 20 s' : '3 jeux courts, sans chrono')) : 'pour t’entraîner (ta série ne change pas)'}</small></span></button>`
+    : nx === 'ec' || !nx ? voyageCTA(ecG, nx, best, PF)
     : `<button class="cta" id="cta"><span class="cta-pl" aria-hidden="true">▶</span><span><b>${nx === 'en' ? 'L’énigme du jour' : 'Le savais‑tu ?'}</b><small>${nx === 'en' ? '1 question de logique · elle compte pour ta séance' : '1 question de culture, juste pour le plaisir'}</small></span></button>`;
   /* ligne d'info : bilan à faire, sinon la semaine */
   const ws = weekKey(), wdt = weekData(ws), bilWeek = myBilans().some(b => weekOf(b.d) === ws);
   const info = !run && !bilWeek ? `<button class="td-info" id="bil"><span class="ti-big" aria-hidden="true">📊</span><span><b>Ton bilan ${suggestFmt() === 'complet' ? 'complet du mois' : 'express de la semaine'}</b><br>${suggestFmt() === 'complet' ? '21 jeux · ≈ 25 min · ton check-up complet' : '7 jeux · ≈ 8 min · ton check-up en 7 catégories'}</span><span class="ti-go" aria-hidden="true">›</span></button>`
     : `<button class="td-info" id="wk2"><span class="ti-big ${wdt.avg != null && wdt.pavg != null ? (wdt.avg >= wdt.pavg ? 'up' : 'down') : ''}">${wdt.avg != null && wdt.pavg != null ? (wdt.avg - wdt.pavg >= 0 ? '+' : '') + (wdt.avg - wdt.pavg) : '🎁'}</span><span>${wdt.avg != null && wdt.pavg != null ? 'pts de moyenne vs semaine passée. ' : ''}${(() => { const G = weekGoals(ws), left = G.filter(g => g.v < g.max).length; return left ? `Encore ${left} objectif${left > 1 ? 's' : ''} pour le coffre de la semaine 🎁` : 'Coffre de la semaine ouvert 🎁'; })()}</span><span class="ti-go" aria-hidden="true">›</span></button>`;
   tabScreen('t-today', `
-    <header class="td-h"><div class="wordmark">Mind<b>Sprint</b></div><div class="td-hr">${streakChip(st)}</div></header>
-    <div class="td-hello"><p class="td-bubble">${bubble}</p>${MECHE}</div>
-    <div class="sec-h2"><h2>Ma séance du jour</h2><span class="small">${nDone}/3 · ≈ 4 min</span></div>
-    <div class="sd-tiles">${tile('en', '🧠', 'Énigme', '1 question', ss.en)}${tile('sv', '💡', 'Le savais‑tu ?', '1 question', ss.sv)}${tile('ec', '⚡', 'Défi éclair', '3 jeux · 2 min', ss.ec)}</div>
+    <section class="hero8">${HERO_SCENE}
+      <header class="td-h"><div class="wordmark">Mind<b>Sprint</b></div><div class="td-hr">${streakChip(st)}</div></header>
+      <div class="td-hello"><p class="td-bubble">${bubble}</p>${MECHE}</div>
+    </section>
     ${cta}
+    ${fmtPicker(ss.ec)}
+    <div class="sec-h2"><h2>Ma séance du jour</h2><span class="small">${nDone}/3 faits</span></div>
+    <div class="sd-tiles">${tile('en', '🧠', 'Énigme', '1 question', ss.en)}${tile('sv', '💡', 'Le savais‑tu ?', '1 question', ss.sv)}${tile('ec', '🧭', 'Parcours', `${PF.n} jeux · ${PF.min.replace('≈ ', '')}`, ss.ec)}</div>
     ${info}
     <div class="sec-h2"><h2>Cette semaine</h2><button class="lnk" id="wk">voir tout ›</button></div>
     <button class="wk-card" id="wk3" aria-label="Voir ma semaine en détail">${weekChart(ws, true)}</button>
     <p class="small foot">Gratuit · sans pub · sans compte · tes données restent dans ton appareil</p>`);
   $$('.sd-t').forEach(b => b.addEventListener('click', () => goPart(b.dataset.part)));
+  $$('.fmt8 button').forEach(b => b.addEventListener('click', () => { if (settings.parcours === b.dataset.f) return; SFX('tap'); settings.parcours = b.dataset.f; saveSettings(); refreshTab(); }));
   on('#cta', 'click', () => { SFX('tap'); if (run) resumeBilan(); else goPart(nx || 'ec'); });
   on('#bil', 'click', () => bilanSheet());
   ['#wk', '#wk2', '#wk3'].forEach(s => on(s, 'click', () => goTab('progress')));
   if (store.get('runLost', false)) { store.set('runLost', false); setTimeout(() => toast('ℹ️', 'Le bilan a changé', 'Ton bilan en cours (ancienne version, 18 jeux) n’a pas pu être repris. Les nouveaux bilans ont 7 catégories.', 5000), 500); }
-  if (first) setTimeout(helpSheet, 400);
+  if (first) setTimeout(() => { if ($('.t-today')) helpSheet(); }, 400);
 }
 
 /* ---------- Jeux ---------- */
@@ -450,7 +478,7 @@ function progressTab() {
     <header class="tab-h"><h1>Ma semaine</h1><div class="wk-nav"><button class="iconbtn sm" id="wprev" aria-label="Semaine précédente">‹</button><span>${fmtLong(ws)} – ${fmtLong(we)}</span><button class="iconbtn sm" id="wnext" aria-label="Semaine suivante" ${cur ? 'disabled' : ''}>›</button></div></header>
     <div class="wk-stats"><div><b>${w.played}/7</b><span>jours joués</span></div><div><b class="${dv > 0 ? 'up' : dv < 0 ? 'down' : ''}">${dv == null ? '—' : (dv > 0 ? '+' : '') + dv}</b><span>moyenne vs S-1</span></div><div><b>${w.recs}</b><span>record${w.recs > 1 ? 's' : ''} battu${w.recs > 1 ? 's' : ''}</span></div></div>
     <div class="card panel">${weekChart(ws, false)}${wkLegend()}
-      <p class="small muted">Chaque barre : ton score du défi éclair ce jour-là (moyenne des 3 jeux). 🛟 : jour sauvé par le joker.${w.enOk ? ` Énigmes du jour réussies : ${w.enOk}.` : ''}</p></div>
+      <p class="small muted">Chaque barre : ton score du parcours ce jour-là (moyenne des jeux). 🛟 : jour sauvé par le joker.${w.enOk ? ` Énigmes du jour réussies : ${w.enOk}.` : ''}</p></div>
     <div class="sec-h2"><h2>Par catégorie</h2><span class="small">semaine vs S-1</span></div>
     <div class="card panel">${catWeekHTML(ws)}</div>
     <div class="sec-h2"><h2>Objectifs de la semaine</h2></div>
@@ -517,7 +545,7 @@ function icsText(h) {
   const ymd = today(d).replace(/-/g, ''), hh = String(h).padStart(2, '0'), now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MindSprint//Rappel quotidien//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT', `UID:mindsprint-rappel-${hh}h@mindsprint.app`, `DTSTAMP:${now}`, `DTSTART:${ymd}T${hh}0000`, `DTEND:${ymd}T${hh}1000`, 'RRULE:FREQ=DAILY',
-    'SUMMARY:MindSprint : ta séance du jour', 'DESCRIPTION:Énigme du jour\\, défi éclair et « Le savais-tu ? » : 5 minutes pour garder ta série.',
+    'SUMMARY:MindSprint : ta séance du jour', 'DESCRIPTION:Énigme du jour\\, parcours du jour et « Le savais-tu ? » : 5 minutes pour garder ta série.',
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:MindSprint : ta séance du jour', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 async function nativeRemind(h) {
@@ -526,7 +554,7 @@ async function nativeRemind(h) {
     const p = await LN.requestPermissions(); if (p.display !== 'granted') return false;
     await LN.cancel({ notifications: [{ id: 1 }] }).catch(() => { });
     const st = streakNow();
-    await LN.schedule({ notifications: [{ id: 1, title: 'MindSprint', body: st.n ? `Ta série de ${st.n} jour${st.n > 1 ? 's' : ''} 🔥 t’attend : énigme, défi éclair, et ton record à battre.` : 'Ta séance du jour t’attend : 5 minutes, et ton record à battre.', schedule: { on: { hour: h, minute: 0 }, allowWhileIdle: true } }] });
+    await LN.schedule({ notifications: [{ id: 1, title: 'MindSprint', body: st.n ? `Ta série de ${st.n} jour${st.n > 1 ? 's' : ''} 🔥 t’attend : énigme, parcours du jour, et ton record à battre.` : 'Ta séance du jour t’attend : 5 minutes, et ton record à battre.', schedule: { on: { hour: h, minute: 0 }, allowWhileIdle: true } }] });
     return true;
   } catch (e) { return false; }
 }

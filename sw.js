@@ -1,6 +1,6 @@
 /* MindSprint — service worker : fonctionne hors connexion */
-const CACHE = 'mindsprint-v14';
-const CORE = ['./', 'index.html', 'styles.css', 'design.css', 'theme.css', 'v7.css', 'questions.js', 'logique2.js', 'culture.js', 'games.js', 'tutos.js', 'scenes.js', 'app.js', 'suivi.js',
+const CACHE = 'mindsprint-v15';
+const CORE = ['./', 'index.html', 'styles.css', 'design.css', 'theme.css', 'v7.css', 'v8.css', 'questions.js', 'logique2.js', 'culture.js', 'games.js', 'tutos.js', 'scenes.js', 'app.js', 'v8.js', 'suivi.js',
   'privacy.html', 'fonts/outfit.woff2', 'fonts/nunito.woff2', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
